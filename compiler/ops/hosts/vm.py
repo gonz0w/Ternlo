@@ -111,37 +111,33 @@ def cut(i):
         s.sendall(b"quit\n")
 
 
-def ssh(i, cmd, data=None, timeout=12):
+def ssh_argv(i, cmd):
     assert i in IDS
-    return (
-        sp.check_output(
-            [
-                "ssh",
-                "-F",
-                "/dev/null",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=2",
-                "-o",
-                "IdentitiesOnly=yes",
-                "-o",
-                "StrictHostKeyChecking=yes",
-                "-o",
-                "UserKnownHostsFile=" + str(ROOT / "known"),
-                "-i",
-                str(ROOT / "admin"),
-                "-p",
-                str(22000 + i),
-                "root@127.0.0.1",
-                cmd,
-            ],
-            input=data,
-            timeout=timeout,
-        )
-        .decode()
-        .strip()
-    )
+    return [
+        "ssh",
+        "-F",
+        "/dev/null",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=2",
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        "UserKnownHostsFile=" + str(ROOT / "known"),
+        "-i",
+        str(ROOT / "admin"),
+        "-p",
+        str(22000 + i),
+        "root@127.0.0.1",
+        cmd,
+    ]
+
+
+def ssh(i, cmd, data=None, timeout=12):
+    return sp.check_output(ssh_argv(i, cmd), input=data, timeout=timeout).decode().strip()
 
 
 if __name__ == "__main__":

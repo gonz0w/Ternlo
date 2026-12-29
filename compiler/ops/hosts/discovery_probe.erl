@@ -114,7 +114,7 @@ run(Id) ->
         end);
         _ ->
             {ok,L} = ssl:listen(?PORT,[{ip,{10,14,0,Id}},{fail_if_no_peer_cert,true}|TLS]),
-            ok = file:write_file("ready",<<>>),
+            ok = io:put_chars("READY\n"),
             try server(Id,fun(F) ->
                 {ok,T} = ssl:transport_accept(L,10000),
                 {ok,S} = ssl:handshake(T,3000),

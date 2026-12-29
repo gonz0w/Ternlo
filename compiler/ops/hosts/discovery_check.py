@@ -2,15 +2,17 @@
 
 import argparse
 import io
+import os
 import secrets
 import subprocess
 import tarfile
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
-from vm import BASE, HERE, IDS, ssh
+from vm import BASE, HERE, IDS, ssh, ssh_argv
 
 
 def build(out):
@@ -36,32 +38,43 @@ def guests(bundle):
 
     directory = "/dev/shm/ternlo-discovery-" + secrets.token_hex(12)
 
-    def run(i):
+    def run(i, output=None):
         # Each SSH command owns one directory and waits for its own bounded VM.
         command = f"""set -eu
 umask 077
 mkdir {directory}
 trap 'rm -rf -- {directory}' EXIT
 cd {directory}
-tar xzf -
+tar xzmf -
 chown service:service . *.beam
 export ERL_CRASH_DUMP=/dev/null
 timeout -k 3 40 runuser -u service -- erl +S 1 -noshell -noinput -pa . \\
     -eval 'try discovery_probe:run({i}) of ok -> halt(0) catch _:_ -> halt(1) end.'
 """
-        ssh(i, command, bundle, timeout=50)
+        if output is None:
+            ssh(i, command, bundle, timeout=50)
+        else:
+            subprocess.run(
+                ssh_argv(i, command), input=bundle, stdout=output, timeout=50, check=True
+            )
 
     if not all(healthy(i) for i in IDS):
         raise RuntimeError("unhealthy before probe")
     try:
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            servers = {i: pool.submit(run, i) for i in (2, 3)}
+        with ExitStack() as stack, ThreadPoolExecutor(max_workers=2) as pool:
+            # Read a fixed marker from the same authenticated SSH session.
+            # pread leaves the child's output offset untouched.
+            outputs = {i: stack.enter_context(tempfile.TemporaryFile()) for i in (2, 3)}
+            servers = {i: pool.submit(run, i, out) for i, out in outputs.items()}
             end = time.monotonic() + 8
             for i, worker in servers.items():
-                while ssh(i, f"test ! -f {directory}/ready || echo ready", timeout=4) != "ready":
-                    if worker.done():
+                while True:
+                    done = worker.done()
+                    if os.pread(outputs[i].fileno(), 6, 0) == b"READY\n":
+                        break
+                    if done:
                         worker.result()
-                        raise RuntimeError("early server exit")
+                        raise RuntimeError("early listener exit")
                     if time.monotonic() >= end:
                         raise TimeoutError("listener startup")
                     time.sleep(0.1)
@@ -79,7 +92,6 @@ timeout -k 3 40 runuser -u service -- erl +S 1 -noshell -noinput -pa . \\
                 failures.append(f"readiness {i}")
         if failures:
             raise RuntimeError("postflight failed for " + ", ".join(failures))
-    print("Three guests passed discovery, reconnect, replacement and replay. Clean and ready.")
 
 
 if __name__ == "__main__":
@@ -90,3 +102,4 @@ if __name__ == "__main__":
         payload = build(Path(tmp) / "beam")
     if args.guests:
         guests(payload)
+        print("Three guests passed discovery, reconnect, replacement and replay. Clean and ready.")
