@@ -43,7 +43,7 @@ bin/ternlo test ../examples/core/src
 mix test test/persistent_test.exs test/saga_test.exs --warnings-as-errors
 ```
 
-Look for eight passing Ternlo tests, then the recovery tests. They replay depot histories, reject gaps and exercise duplicate deliveries. [Write your own module](docs/start.md) or [open the REPL and set up your editor](compiler/TOOLS.md).
+Look for a passing core test summary, then a second summary with no failures. The recovery tests replay depot histories, reject gaps and exercise duplicate deliveries. [Write your own module](docs/start.md) or [open the REPL and set up your editor](compiler/TOOLS.md).
 
 ## Explore by building
 

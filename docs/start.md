@@ -43,7 +43,7 @@ bin/ternlo test _build/first/src
 
 The first command checks the program without executing it. The second compiles and runs `readings` on the Erlang VM. Expect one passing test.
 
-Remove the `None` arm and repeat the check. The compiler should reject the incomplete match. Restore that arm, change `"restock"` to `"order more"` and run both commands again. The type still fits. The test catches the changed message. Restore the original before continuing.
+Remove the `None` arm and repeat the check. The compiler should reject the incomplete match. Restore that arm and then change only the `Some(0)` arm to return `"order more"`. Leave the assertion alone and run both commands again. The type still fits. The test catches the changed message. Restore the original before continuing.
 
 ## Build something you can inspect
 
