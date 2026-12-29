@@ -6,6 +6,7 @@ mkdir -p _build/m12
 out=$(mktemp -d "$PWD/_build/m12/ci.XXXXXX")
 root=../examples/rest-packages
 mix format --check-formatted
+python3 -B ops/hosts/test_discovery_check.py
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
   mix test --warnings-as-errors --include mailbox_pg --include linux_worker

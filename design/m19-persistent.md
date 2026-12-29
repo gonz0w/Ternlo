@@ -36,9 +36,24 @@ The compiler derives a snake_case prefix from the actor name. The generated func
 | Function | Parameters | Result |
 | --- | --- | --- |
 | `counter_recover` | `Option<(Int, S)>`, `List<(Int, E)>`, expected head `Int` | `Option<S>` |
+| `counter_recover_trace` | same as `counter_recover` | `(Option<S>, List<(Int, String)>)` |
 | `counter_snapshot` | version `Int`, state `S` | `Option<(Int, S)>` |
 
 The example returns `Some(9)`. Cold replay starts at zero using the initializer. A supplied snapshot must have a positive version divisible by the interval. Events must advance by one and end exactly at the expected nonnegative head. Gaps, duplicates, stale heads and invalid snapshot positions return `None`. A snapshot candidate is emitted only at positive multiples of the interval. Changing the interval can invalidate older checkpoint positions. Use cold replay if the full trusted history is available.
+
+## Inspect replay
+
+```ternlo
+pub pure fn explain() -> (Option<Int>, List<(Int, String)>) {
+    counter_recover_trace(None, [(1, 4), (2, 5)], 2)
+}
+```
+
+The first tuple member is private state. Extract only the second for diagnostics. The example gives `[(0, "initial"), (1, "applied"), (2, "applied")]`. Starting from a valid checkpoint replaces the initial entry with `(version, "snapshot")`. An invalid head or checkpoint produces `invalid_head` or `invalid_snapshot` at zero. A missing, repeated, extra or out-of-order row yields `invalid_sequence` at the last accepted position. A rejected recovery returns `None` alongside its decisions. Never log the whole tuple, a reducer exception, the input or a projection handle.
+
+The trace contains no actor names, event contents, state or rejected input. It reveals sequence positions and counts. Restrict access accordingly. Use the trusted snapshot, ordered events, expected head and the same total reducer to reproduce state. Equal traces alone cannot establish equal inputs. Tracing allocates one entry per accepted row plus the starting decision and any rejection. Use bounded histories. Ordinary recovery uses the same traversal without collecting a trace. Regenerate callers together when adopting this adapter and check for conflicting names ending in `_recover_trace`.
+
+See [actor discovery](m19-discovery.md) for remote lookup and the three-guest probe.
 
 ## Host an actor
 

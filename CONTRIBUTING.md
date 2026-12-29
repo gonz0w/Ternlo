@@ -10,6 +10,7 @@ Read the [project policy](PROJECT.md) and [working instructions](AGENTS.md). Fin
 | Does generated code run correctly? | `compiler/src/`, `examples/core/` | Mix regression and Ternlo tests on BEAM |
 | Can users edit or inspect programs? | `compiler/TOOLS.md`, `editors/vscode/` | Language server probes and affected editor interactions |
 | How are packages approved? | `compiler/PACKAGES.md`, `examples/rest-packages/` | Lock audit, clean and warm builds, registry probe |
+| How do actors reconnect? | [Discovery and replay](design/m19-discovery.md) | `compiler/test/discovery_test.exs` and the local warehouse probe |
 | How do services recover? | `examples/durable/README.md`, `compiler/M18-RESULTS.md` | Local tests first. Obtain owner approval for live recovery work. |
 
 ## Verify a change
