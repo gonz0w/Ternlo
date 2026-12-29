@@ -277,4 +277,15 @@ defmodule BrowserLoopbackTest do
       assert {:error, :econnrefused} = :gen_tcp.connect(@ip, port, [], 500)
     end
   end
+
+  test "partial form body expires before dispatch and the next request succeeds", %{port: port} do
+    socket = connect(port)
+    :ok = :gen_tcp.send(socket, post(5) <> "a=")
+    assert_receive {:admitted, _}, 500
+    assert {:error, :timeout} = :gen_tcp.recv(socket, 0, 1500)
+    assert {:error, :closed} = :gen_tcp.recv(socket, 0, 1000)
+    refute_received {:dispatch, _}
+    check(exchange(port, get("/")), 204)
+    assert_receive {:dispatch, _}
+  end
 end
