@@ -20,7 +20,8 @@ defmodule Ternlo.LanguageTest do
     assert {:ok, entries} = Project.check(sources)
     assert {:ok, artifacts} = Project.compile(entries, :test)
     assert {log, 0} = TestRunner.run(artifacts)
-    assert length(String.split(log, "\n", trim: true)) == 8
+    assert length(String.split(log, "\n", trim: true)) == 9
+    assert log =~ "pass core.scalars.scalar_steps"
     model = Enum.find(artifacts, &(&1.name == "core.model"))
     assert %{opaque: true, name: "SensorId"} in model.manifest.types
     sample = Enum.find(model.manifest.exports, &(&1.name == "sample"))

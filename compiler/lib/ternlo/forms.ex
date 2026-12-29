@@ -592,6 +592,21 @@ defmodule Ternlo.Forms do
         x = remote(l, :element, [{:op, l, :+, i, {:integer, l, 1}}, v])
         branch(l, ok, {:tuple, l, [atom(l, :some), x]}, atom(l, :none))
 
+      {"std.text.split_first_scalar", [input]} ->
+        # Match only the prefix. Re-encoding one scalar preserves its exact UTF-8 bytes.
+        code = var(l, "Scalar#{id}")
+        rest = var(l, "Rest#{id}")
+        head = {:bin_element, l, code, :default, [:utf8]}
+        prefix = {:bin, l, [head, {:bin_element, l, rest, :default, [:binary]}]}
+        step = {:tuple, l, [code, {:bin, l, [head]}, rest]}
+
+        {:case, l, input,
+         [
+           clause(l, [{:bin, l, []}], atom(l, :none)),
+           clause(l, [prefix], {:tuple, l, [atom(l, :some), step]}),
+           clause(l, [any(l)], remote(l, :error, [atom(l, :invalid_utf8)]))
+         ]}
+
       {"std.text.scalar_count", xs} ->
         remote(l, :length, [library(l, :unicode, :characters_to_list, xs)])
 
