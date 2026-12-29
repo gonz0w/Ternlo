@@ -28,7 +28,7 @@ bin/ternlo test ../examples/durable/src
 
 The publication check reads the Git index. Stage intended files first and inspect the diff for sensitive information manually. Verify the offline bundle from its directory with `shasum -a 256 -c SHA256SUMS`. Compare it to the pinned upstream tree when updating policy.
 
-For the release job, run the following from `compiler/` in a disposable checkout with Docker available. The registry tests use loopback and OpenSSL. Containers may require image downloads. Use only an approved environment.
+For the release job, run the following from `compiler/` in a disposable checkout with Docker available. The registry tests use loopback and OpenSSL. The [mailbox tests](examples/mailbox/README.md) require PostgreSQL server tools via `pg_config` and an unprivileged account. Containers may require image downloads. Use only an approved environment.
 
 ```sh
 sh ops/ci.sh

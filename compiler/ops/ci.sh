@@ -8,9 +8,9 @@ root=../examples/rest-packages
 mix format --check-formatted
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
-  mix test --warnings-as-errors --include linux_worker
+  mix test --warnings-as-errors --include mailbox_pg --include linux_worker
 else
-  mix test --warnings-as-errors
+  mix test --warnings-as-errors --include mailbox_pg
 fi
 bin/ternlo format --check "$root"
 TERNLO_APPROVED_LOCK="${M12_LOCK:-39f516ad6d38519a7caff95f17ee2de3b4f2a757f9b07e7ccb4ed1e78c5bd3a7}" bin/ternlo pkg audit "$root"

@@ -6,7 +6,7 @@ defmodule Ternlo.Stdlib do
     "testing" => ~w(std.assert std.task),
     "web" => ~w(std.http std.db std.sql std.cluster)
   }
-  @sources (for name <- ~w(query simulation sequence journal event), into: %{} do
+  @sources (for name <- ~w(query simulation sequence journal event mailbox), into: %{} do
               path = Path.expand("../../priv/stdlib/#{name}.ternlo", __DIR__)
               @external_resource path
               {"std." <> name, {path, File.read!(path)}}
@@ -16,7 +16,7 @@ defmodule Ternlo.Stdlib do
   def groups,
     do:
       @groups
-      |> Map.update!("collections", &(&1 ++ ["std.sequence", "std.journal"]))
+      |> Map.update!("collections", &(&1 ++ ["std.sequence", "std.journal", "std.mailbox"]))
       |> Map.update!("values", &(&1 ++ ["std.event"]))
       |> Map.update!("testing", &(&1 ++ ["std.simulation"]))
       |> Map.update!("web", &(&1 ++ ["std.query"]))
