@@ -384,7 +384,8 @@ defmodule Ternlo.Checker.Symbols do
   end
 
   # The compiler binds all adapter operands locally. None refer to globals.
-  defp references(%{kind: :runtime, fields: %{op: op}}) when op in [:recover, :snapshot], do: []
+  defp references(%{kind: :runtime, fields: %{op: op}})
+       when op in [:recover, :recover_trace, :snapshot], do: []
 
   defp references(%{kind: :reference, fields: f}), do: [f.token.text]
   defp references(%{fields: fields}), do: Enum.flat_map(Map.values(fields), &references/1)
