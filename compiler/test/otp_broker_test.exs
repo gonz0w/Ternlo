@@ -85,16 +85,27 @@ defmodule Ternlo.OTPBrokerTest do
   end
 
   test "cancelled rotation keeps its commit but neither generation can present" do
-    {b, _, g} = pair()
+    {b, p, g} = pair()
     deliver(b, :issue)
     old = grant(b, :verify)
     r = commit(b, :rotate)
-    :ok = B.fence(b, r, :cancel)
-    :committed = B.receipt(b, r)
-    :denied = B.release(b, r)
-    :denied = B.prepare(b, old, :a, :verify)
-    :denied = B.prepare(b, grant(b, :verify), :a, :verify)
+    :ok = :sys.suspend(p)
+
+    fresh =
+      try do
+        :ok = B.fence(b, r, :cancel)
+        :committed = B.receipt(b, r)
+        :denied = B.release(b, r)
+        :denied = B.prepare(b, old, :a, :verify)
+        ref = grant(b, :verify)
+        :busy = B.prepare(b, ref, :a, :verify)
+        ref
+      after
+        :ok = :sys.resume(p)
+      end
+
     assert_receive :drained, 1000
+    :denied = B.prepare(b, fresh, :a, :verify)
     assert %{writes: 2, releases: 1, slots: 0} = B.stats(b)
     close(b, g)
   end
