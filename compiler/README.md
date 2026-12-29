@@ -96,14 +96,21 @@ reading the request. A connection timer covers the linked Cowboy worker.
 The delay fixture holds that worker before the pure call. The timer test
 does not measure arbitrary application code or external effects.
 
-Only the synthetic HTTP/1.1 GET with an empty body and the exact header
-order in the fixture is supported. Before Cowboy normalizes headers, the
+The shared transport accepts a bodyless HTTP/1.1 GET with loopback Host.
+Before Cowboy normalizes headers, the
 adapter checks the original bytes (256-byte target, 8 KiB header block),
 then returns them to the socket for Cowboy to parse. Unsupported framing
 closes the connection. The response uses fixed headers checked on the wire
 against 8 KiB and a 4 KiB body cap. This trial depends on the pinned
 `cowboy_http:init/6` entry point and OTP socket pushback. It adds no public
 listener API, package permission or release profile.
+
+### HTTP development launcher
+
+[Serve a local greeting](../examples/http-dev/README.md) from a separately
+approved, dependency-free source workspace. The launcher uses the loopback
+transport with an ordinary HTTP/1.1 GET and a fixed checked `web.app` export.
+The opt-in tests and build instructions are in the example.
 
 ## M8 language core
 

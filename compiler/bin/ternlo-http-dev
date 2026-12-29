@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run only the compiler checkout's code. The workspace is data, never a code path.
+set -eu
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "usage: ternlo-http-dev WORKSPACE [PORT]" >&2
+    exit 2
+fi
+case "$1" in
+    /*) root=$1 ;;
+    *) root="$PWD/$1" ;;
+esac
+cd "$(dirname "$0")/.."
+if [ ! -f _build/dev/lib/ternlo/ebin/ternlo.app ] || [ ! -f _build/m16/h2/ebin/cowboy.app ]; then
+    echo "From compiler/ run MIX_ENV=dev mix compile --warnings-as-errors and sh ops/hosts/h2.sh" >&2
+    exit 1
+fi
+exec elixir -pa _build/dev/lib/ternlo/ebin -pa _build/m16/h2/ebin ops/hosts/http_dev.exs "$root" "${2:-0}"
