@@ -39,7 +39,7 @@ transaction({Pool,Box,Plan}, Fun) ->
         Fun(Query)
     end,D).
 
-schedule(Box,Id,Payload,Due) when ?ID(Id), ?TIME(Due), is_binary(Payload),
+schedule(Box,Id,Payload,Due) when ?ID(Id), ?TIME(Due), Due < ?MAX, is_binary(Payload),
                                   byte_size(Payload)>0, byte_size(Payload)=<4096 ->
     case binary:match(Payload,<<0>>) =:= nomatch andalso
          unicode:characters_to_binary(Payload) =:= Payload of

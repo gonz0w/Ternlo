@@ -3,7 +3,7 @@ CREATE TABLE mailbox_delivery (
     mailbox bigint NOT NULL CHECK (mailbox > 0),
     id bigint NOT NULL CHECK (id > 0),
     payload text NOT NULL CHECK (octet_length(payload) BETWEEN 1 AND 4096),
-    due_ms bigint NOT NULL CHECK (due_ms >= 0),
+    due_ms bigint NOT NULL CHECK (due_ms >= 0 AND due_ms < 9223372036854775807),
     ready_ms bigint NOT NULL CHECK (ready_ms >= due_ms),
     attempt bigint NOT NULL DEFAULT 0,
     phase text NOT NULL DEFAULT 'pending',

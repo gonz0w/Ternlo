@@ -27,7 +27,7 @@ Box = mailbox_store:open(Pool, 1),
 {ok, {'Acknowledged', 1}} = mailbox_store:ack(Box, 7, 1, 109).
 ```
 
-Use a consistent, nondecreasing host clock across restarts. Due times and poll and acknowledgement times are absolute milliseconds, starting at zero. Lease durations are positive milliseconds. Integers must fit signed PostgreSQL bigint. Pass a due time of zero for immediate eligibility. The host decides when to poll. No actor-local timer or sleeping process is required.
+Use a consistent, nondecreasing host clock across restarts. Due times and poll and acknowledgement times are absolute milliseconds, starting at zero. Lease durations are positive milliseconds. Integers must fit signed PostgreSQL bigint. The last possible due time is 9223372036854775806, leaving room for a one-millisecond lease. A lease ending at 9223372036854775807 cannot be renewed or redelivered because the clock has no room for another lease. Choose deadlines and lease lengths that leave time for retries. Pass a due time of zero for immediate eligibility. The host decides when to poll. No actor-local timer or sleeping process is required.
 
 ## Delivery rules
 

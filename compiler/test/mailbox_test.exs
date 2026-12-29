@@ -64,6 +64,11 @@ defmodule Ternlo.MailboxTest do
         {error,invalid}=M:schedule(Box,7,binary:copy(<<"x">>,4097),0),
         {error,invalid}=M:poll(Box,0,0),
         {error,invalid}=M:poll(Box,9223372036854775807,1),
+        Edge=M:open(Pool,3),
+        Max=9223372036854775807,
+        Last=Max-1,
+        {error,invalid}=M:schedule(Edge,1,<<"limit">>,Max),
+        {ok,{'Pending',Last}}=M:schedule(Edge,1,<<"limit">>,Last),
         {ok,{'Pending',100}}=M:schedule(Box,7,<<"reserve">>,100),
         {ok,{'Pending',100}}=M:schedule(Box,7,<<"reserve">>,100),
         {error,conflict}=M:schedule(Box,7,<<"release">>,100),
@@ -152,6 +157,11 @@ defmodule Ternlo.MailboxTest do
           {{ok,none},{ok,'Cancelled'}} -> {ok,none}=M:poll(Other,2010,10);
           {{ok,{11,<<"race">>,1,2010}},{error,claimed}} -> ok
         end,
+        Edge=M:open(Pool,3),
+        Max=9223372036854775807,
+        Last=Max-1,
+        {ok,{1,<<"limit">>,1,Max}}=M:poll(Edge,Last,1),
+        {ok,{'Acknowledged',1}}=M:ack(Edge,1,1,Last),
         halt(0).
         """
     )
