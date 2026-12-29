@@ -1,6 +1,6 @@
 defmodule Ternlo.BrowserContract do
   @moduledoc """
-  Offline browser-v1 proof for reviewed synthetic sources only.
+  Browser-v1 contract for reviewed synthetic sources only.
   No listener, deployment profile or caller-provided artifacts.
   """
   alias Ternlo.{Ecosystem, Project, Registry, VM}
@@ -61,7 +61,55 @@ defmodule Ternlo.BrowserContract do
              }
          end)
 
-  def prepare(root, {"browser-v1", digest}) do
+  def prepare(root, selection) do
+    with {:ok, artifacts} <- checked(root, selection) do
+      {:ok, fn request -> call(artifacts, request) end}
+    end
+  end
+
+  # Once per disposable VM. Verify the entire closed module set before loading.
+  def load(root, selection) do
+    with {:ok, artifacts} <- checked(root, selection),
+         :ok <-
+           :code.atomic_load(
+             for a <- artifacts,
+                 do: {String.to_existing_atom(a.name), ~c"checked-browser", a.beam}
+           ) do
+      {:ok, &dispatch/3}
+    else
+      _ -> {:error, :contract}
+    end
+  end
+
+  @tags %{
+    "accept" => :Accept,
+    "content-type" => :ContentType,
+    "cookie" => :Cookie,
+    "origin" => :Origin
+  }
+  defp dispatch(request, until, observer) do
+    with {:ok, {verb, path, q, fields, body, len, size, headers, serial, _}} <- input(request) do
+      selected = for {key, value} <- fields, do: {Map.fetch!(@tags, key), value}
+      method = if verb == "GET", do: :Get, else: :Post
+      ms = until - System.monotonic_time(:millisecond)
+
+      if ms > 0 do
+        typed =
+          {:BrowserRequest, method, path, option(q), selected, body, option(len), size, headers,
+           1, serial, ms}
+
+        if observer, do: send(observer, {:dispatch, self()})
+        reply(verb, apply(:"web.app", :handle, [typed, {:deadline, until}]))
+      else
+        :no_reply
+      end
+    end
+  end
+
+  defp option([]), do: :none
+  defp option([value]), do: {:some, value}
+
+  defp checked(root, {"browser-v1", digest}) do
     plan = Ecosystem.verify(root)
 
     with ^digest <- plan.digest,
@@ -76,13 +124,13 @@ defmodule Ternlo.BrowserContract do
          true <-
            Enum.zip(plan.entries, artifacts)
            |> Enum.all?(fn {entry, artifact} -> verified?(entry, artifact) end) do
-      {:ok, fn request -> call(artifacts, request) end}
+      {:ok, artifacts}
     else
       _ -> {:error, :contract}
     end
   end
 
-  def prepare(_, _), do: {:error, :contract}
+  defp checked(_, _), do: {:error, :contract}
 
   defp concrete?(entries) do
     root = Enum.find(entries, &(Imports.name(&1.checked.tree) == "web.app"))
