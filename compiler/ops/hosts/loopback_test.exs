@@ -54,6 +54,7 @@ defmodule LoopbackTest do
     assert_receive {:dispatch, _}
 
     for req <- [
+          get("/articles/%6Frchard-notes/?q=a%20b"),
           get("/articles/orchard-notes/?q=a+b"),
           get("/articles/orchard-notes?q=a%20b"),
           get(@target, String.replace(@headers, "two", "one"))
