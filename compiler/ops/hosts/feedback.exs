@@ -88,8 +88,7 @@ defmodule Ternlo.Feedback.Board do
     end
   end
 
-  defp transition(:handler, {:ok, code, _, {_, body}}, s), do: finish(s, {code, body})
-  defp transition(:handler, {:ok, 204, _, :Empty}, s), do: finish(s, {204, ""})
+  defp transition(:handler, {:ok, _, _, _} = reply, s), do: finish(s, reply)
   defp transition(:handler, :no_reply, s), do: finish(s, :silent)
 
   defp transition(:handler, {:error, reason}, s) when reason in [:input, :invalid_request],
@@ -119,7 +118,7 @@ defmodule Ternlo.Feedback.Board do
 
         if s.active.mode == :after_commit,
           do: {:noreply, next},
-          else: finish(next, {303, "/greeting"})
+          else: finish(next, :saved)
     end
   end
 
@@ -132,7 +131,7 @@ defmodule Ternlo.Feedback.Board do
      %{s | record: :pending, attempts: s.attempts + 1, active: %{s.active | phase: :pending}}}
   end
 
-  defp reserve(%{record: {:committed, @key, @text}} = s), do: finish(s, {303, "/greeting"})
+  defp reserve(%{record: {:committed, @key, @text}} = s), do: finish(s, :saved)
   defp reserve(s), do: finish(s, {403, "Request failed"})
 
   defp finish(s, result) do
@@ -143,7 +142,7 @@ defmodule Ternlo.Feedback.Board do
 end
 
 defmodule Ternlo.Feedback do
-  @moduledoc "Offline test harness. Supervises a disposable board across synthetic requests."
+  @moduledoc "Synthetic test harness. Supervises a disposable board across synthetic requests."
   use GenServer
   alias Ternlo.Feedback.Board
 
@@ -155,6 +154,13 @@ defmodule Ternlo.Feedback do
 
   def submit(gate, request, mode \\ :run, ms \\ 2000) when ms in 1..2000,
     do: GenServer.call(gate, {:submit, request, mode, now() + ms})
+
+  # The connection owns this reservation, including time spent reading. Only
+  # that process may supply the parsed request, once, with the original serial.
+  def reserve(gate, serial, until, mode),
+    do: GenServer.call(gate, {:reserve, serial, until, mode})
+
+  def dispatch(gate, id, request), do: GenServer.call(gate, {:dispatch, id, request})
 
   def owner(gate), do: GenServer.call(gate, :owner)
 
@@ -206,27 +212,60 @@ defmodule Ternlo.Feedback do
   def handle_call(_, _, %{failure: reason} = s) when reason != nil,
     do: {:reply, {:error, :closed}, s}
 
+  def handle_call(
+        {:dispatch, id, %{serial: serial} = request},
+        {pid, _},
+        %{job: %{phase: :reading, id: id, connection: pid, serial: serial}} = s
+      ) do
+    if now() < s.job.until do
+      {:reply, :ok, begin_request(s, request)}
+    else
+      {:reply, {:error, :expired}, s}
+    end
+  end
+
+  def handle_call({:dispatch, _, _}, _, s), do: {:reply, {:error, :closed}, s}
   def handle_call(_, _, %{job: job} = s) when job != nil, do: {:reply, {:error, :busy}, s}
 
+  def handle_call({:reserve, serial, until, mode}, {pid, _}, s) do
+    if (until - now()) in 1..2000 do
+      job = admission(pid, serial, until, mode)
+      send(s.observer, {:reserved, job.id, serial, until, pid})
+      {:reply, {:ok, job.id}, %{s | job: %{job | connection: pid}}}
+    else
+      {:reply, {:error, :expired}, s}
+    end
+  end
+
   def handle_call({:submit, request, mode, until}, {caller, _}, s) do
+    serial = System.unique_integer([:positive, :monotonic])
+    job = admission(caller, serial, until, mode)
+    {:reply, {:ok, job.id}, begin_request(%{s | job: job}, Map.put(request, :serial, serial))}
+  end
+
+  defp admission(caller, serial, until, mode) do
     id = make_ref()
-    request = Map.put(request, :serial, System.unique_integer([:positive, :monotonic]))
-    job = %{id: id, request: request, until: until, phase: :handler, mode: mode}
-    GenServer.cast(s.board, {:admit, job})
-    timer = Process.send_after(self(), {:expire, id}, until, abs: true)
 
-    active =
-      Map.merge(job, %{
-        monitor: Process.monitor(caller),
-        timer: timer,
-        watch: nil,
-        cancelled: false,
-        result: nil,
-        drained: false
-      })
+    %{
+      id: id,
+      serial: serial,
+      until: until,
+      mode: mode,
+      phase: :reading,
+      connection: nil,
+      monitor: Process.monitor(caller),
+      timer: Process.send_after(self(), {:expire, id}, until, abs: true),
+      watch: nil,
+      cancelled: false,
+      result: nil,
+      drained: false
+    }
+  end
 
-    next = %{s | job: active}
-    {:reply, {:ok, id}, start_worker(next, :handler)}
+  defp begin_request(s, request) do
+    job = Map.merge(s.job, %{request: request, phase: :handler})
+    GenServer.cast(s.board, {:admit, Map.take(job, [:id, :request, :until, :mode, :phase])})
+    start_worker(%{s | job: job}, :handler)
   end
 
   def handle_cast(:revoke, s) do
@@ -234,7 +273,7 @@ defmodule Ternlo.Feedback do
     {:noreply, s}
   end
 
-  def handle_cast({:cancel, id}, %{job: %{id: id}} = s), do: cancel_job(s)
+  def handle_cast({:cancel, id}, %{job: %{id: id, phase: :handler}} = s), do: cancel_job(s)
   def handle_cast(_, s), do: {:noreply, s}
 
   defp start_worker(%{job: job, run: run, observer: observer} = s, kind) do
@@ -291,9 +330,24 @@ defmodule Ternlo.Feedback do
   end
 
   def handle_info(_, %{failure: reason} = s) when reason != nil, do: {:noreply, s}
-  def handle_info({:DOWN, m, :process, _, _}, %{job: %{monitor: m}} = s), do: cancel_job(s)
+
+  def handle_info({:DOWN, m, :process, _, _}, %{job: %{monitor: m, phase: phase}} = s)
+      when phase in [:reading, :output], do: release(s)
+
+  def handle_info({:DOWN, m, :process, _, _}, %{job: %{monitor: m} = j} = s),
+    do: cancel_job(%{s | job: %{j | monitor: nil}})
+
+  def handle_info({:expire, id}, %{job: %{id: id, phase: phase} = j} = s)
+      when phase in [:reading, :output] do
+    Process.exit(j.connection, :kill)
+    {:noreply, s}
+  end
+
   def handle_info({:expire, id}, %{job: %{id: id}} = s), do: cancel_job(s)
-  def handle_info({:timeout, id}, %{job: %{id: id}} = s), do: fail(s, :cleanup_timeout)
+  # An expired watchdog may already be queued when the acknowledgement
+  # cancels it. It has no authority over the output phase.
+  def handle_info({:timeout, id}, %{job: %{id: id, phase: :handler, watch: timer}} = s)
+      when is_reference(timer), do: fail(s, :cleanup_timeout)
 
   def handle_info({:done, id, pid, result}, %{job: %{id: id} = j, workers: workers} = s) do
     if workers[pid] == :running and !j.result and !j.cancelled do
@@ -317,16 +371,40 @@ defmodule Ternlo.Feedback do
     drain(%{s | job: watch(%{s.job | result: result})})
   end
 
-  def handle_info({:ack, id}, %{job: %{id: id, drained: true} = j} = s) do
-    Process.demonitor(j.monitor, [:flush])
-    Process.cancel_timer(j.timer)
+  def handle_info({:ack, id}, %{job: %{id: id, phase: :handler, drained: true} = j} = s) do
     Process.cancel_timer(j.watch)
     result = if j.cancelled or now() >= j.until, do: :silent, else: j.result
-    send(s.observer, {:cleaned, id, result})
-    {:noreply, %{s | job: nil}}
+
+    cond do
+      is_nil(j.connection) ->
+        if j.monitor, do: Process.demonitor(j.monitor, [:flush])
+        Process.cancel_timer(j.timer)
+        send(s.observer, {:cleaned, id, offline(result)})
+        {:noreply, %{s | job: nil}}
+
+      is_nil(j.monitor) ->
+        release(s)
+
+      true ->
+        send(j.connection, {{j.connection, 1}, {:feedback, id, result}})
+        send(s.observer, {:output, id})
+        {:noreply, %{s | job: %{j | phase: :output, result: result}}}
+    end
   end
 
   def handle_info(_, s), do: {:noreply, s}
+
+  defp release(%{job: j} = s) do
+    Process.cancel_timer(j.timer)
+    outcome = if j.phase == :output and j.result != :silent, do: :finished, else: :silent
+    send(s.observer, {:released, j.id, outcome})
+    {:noreply, %{s | job: nil}}
+  end
+
+  defp offline(:saved), do: {303, "/greeting"}
+  defp offline({:ok, 204, _, :Empty}), do: {204, ""}
+  defp offline({:ok, code, _, {_, body}}), do: {code, body}
+  defp offline(result), do: result
 
   defp event(s, event), do: GenServer.cast(s.board, {:event, s.job.id, event})
   defp stop_workers(s), do: Enum.each(Map.keys(s.workers), &Process.exit(&1, :kill))
@@ -343,6 +421,7 @@ defmodule Ternlo.Feedback do
   end
 
   defp fail(s, reason) do
+    if s.job && s.job.connection, do: Process.exit(s.job.connection, :kill)
     stop_workers(s)
     if s.board, do: Process.exit(s.board, :kill)
     drain(%{s | failure: s.failure || reason})

@@ -166,6 +166,44 @@ Expect Ranch reports for deliberate port conflict and deadline expiry.
 Use only reviewed synthetic code and data. The 303 fixture performs no write.
 Browser integration, sessions, real writes and deployment remain out of scope.
 
+### Optional synthetic feedback over loopback
+
+[Phase 3B.3B](https://github.com/gonz0w/Ternlo/issues/26) combines the
+[synthetic form](ops/hosts/feedback_fixture.exs) and feedback gate with the
+[HTTP adapter](ops/hosts/browser_loopback.exs). From `compiler/`, use the
+verified local archives as in the browser-v1 trial. Run each
+[scenario](ops/hosts/feedback_loopback_test.exs) in its own disposable VM.
+
+```sh
+MIX_ENV=test mix compile --warnings-as-errors
+sh ops/hosts/h2.sh
+(
+for scenario in reconcile cancel success guards partial expiry late shutdown stalled loss output early
+do
+  elixir -pa _build/test/lib/ternlo/ebin -pa _build/m16/h2/ebin ops/hosts/feedback_loopback_test.exs "$scenario" || exit 1
+done
+)
+```
+
+Start with `reconcile`. The test holds the response after commit, closes the
+client and checks the surviving receipt by lookup. Expect one dispatch, one
+attempt and one append. The `cancel` case closes the connection before commit
+and checks that a second connection cannot dispatch during cleanup. The
+`output` case holds the connection after the board acknowledges cleanup.
+Both must finish before the gate can admit another request.
+
+The listener binds only to 127.0.0.1 and reserves the slot before reading.
+Its original two-second deadline and request serial travel with the request.
+Only the board's confirmed result selects the empty 303 to `/greeting`.
+Test barriers are selected by the local runner. HTTP inputs cannot select
+them. Owner loss or cleanup failure closes the listener. Ranch may log
+intentional connection kills. Check each VM's exit status and test result.
+
+This demonstration uses the same fixed synthetic origin and member as the
+offline fixture. It has no real sessions, persistent store or Web application.
+Stop the disposable VM to discard the board. Existing launchers do not select
+this experiment.
+
 ### Optional loopback HTTP experiment
 
 [Phase 2](https://github.com/gonz0w/Ternlo/issues/16) exercises the same

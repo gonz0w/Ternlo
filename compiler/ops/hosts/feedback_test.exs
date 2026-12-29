@@ -1,3 +1,4 @@
+Code.require_file("feedback_fixture.exs", __DIR__)
 Code.require_file("browser_contract.exs", __DIR__)
 Code.require_file("feedback.exs", __DIR__)
 ExUnit.start()
@@ -6,7 +7,7 @@ Mix.start()
 
 defmodule FeedbackScenario do
   use ExUnit.Case
-  alias Ternlo.{BrowserContract, Ecosystem, Feedback}
+  alias Ternlo.{BrowserContract, Feedback, FeedbackFixture}
   @text "Good morning"
   @post "csrf=proof-a&message=Good+morning"
   @headers [
@@ -24,55 +25,9 @@ defmodule FeedbackScenario do
     header_bytes: 160
   }
 
-  defp workspace(dir) do
-    File.mkdir_p!(Path.join(dir, "src"))
-
-    File.write!(
-      Path.join(dir, "ternlo.json"),
-      JSON.encode!(%{name: "feedback", version: "0.1.0", dependencies: %{}, capabilities: []})
-    )
-
-    types =
-      File.read!(Path.join(__DIR__, "browser_v1.ternlo"))
-      |> String.split("pub pure fn handle")
-      |> hd()
-
-    encoded = "csrf=proof-a&message=Good%20morning" |> :binary.bin_to_list() |> Enum.join(", ")
-
-    source = """
-    pub type Decision {
-        Respond(BrowserReply),
-        SubmitFeedback(String),
-    }
-
-    pub pure fn handle(req: BrowserRequest, deadline: Deadline) -> Result<Decision, ServiceError> {
-        let defaults = [PrivateNoStore, RestrictiveCsp, NoSniff]
-        match req.method {
-            Get => Ok(Respond(Send(200, defaults, Plain("hello")))),
-            Post => if req.path == bytes[47, 97] {
-                Ok(Respond(Send(303, [Location("/greeting"), ..defaults], Empty)))
-            } else if req.path == bytes[47, 98] {
-                Ok(Respond(Send(204, defaults, Empty)))
-            } else if req.path == bytes[47, 99] {
-                Ok(Respond(Send(200, defaults, Plain("saved"))))
-            } else if req.body == bytes[#{encoded}] {
-                Ok(SubmitFeedback("changed"))
-            } else {
-                Ok(SubmitFeedback("Good morning"))
-            },
-        }
-    }
-    """
-
-    File.write!(Path.join(dir, "src/app.ternlo"), types <> source)
-    plan = Ecosystem.resolve(dir)
-    Ecosystem.approve(dir, plan.digest)
-    plan.digest
-  end
-
   test "one isolated checked feedback scenario" do
     [scenario, dir] = System.argv()
-    digest = workspace(dir)
+    digest = FeedbackFixture.workspace(dir)
     assert {:error, :contract} = BrowserContract.load(dir, {"browser-v1", digest})
     selection = {"browser-feedback-v1", digest}
     assert {:error, :contract} = BrowserContract.load(dir, selection)
