@@ -69,10 +69,16 @@ timeout -k 3 40 runuser -u service -- erl +S 1 -noshell -noinput -pa . \\
             for worker in servers.values():
                 worker.result()
     finally:
+        failures = []
         for i in IDS:
-            ssh(i, f"test ! -e {directory}", timeout=4)
+            try:
+                ssh(i, f"test ! -e {directory}", timeout=4)
+            except (OSError, subprocess.SubprocessError):
+                failures.append(f"scratch {i}")
             if not healthy(i):
-                raise RuntimeError("unhealthy after probe")
+                failures.append(f"readiness {i}")
+        if failures:
+            raise RuntimeError("postflight failed for " + ", ".join(failures))
     print("Three guests passed discovery, reconnect, replacement and replay. Clean and ready.")
 
 
