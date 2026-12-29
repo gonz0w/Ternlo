@@ -99,9 +99,19 @@ pure fn commit(book: Book, r: Request, phase: Phase, stock: Map<Int, (Int, Int)>
     Applied(Book(stock: stock, receipts: map.put(book.receipts, r.key, (r, phase))))
 }
 
+/// Shared by the ordered book and the locked per-depot worker.
+/// The host must first establish ownership, step order and command identity.
+pub pure fn permitted(step: Step, available: Int, held: Int, units: Int) -> Bool {
+    match step {
+        Debit => available >= units,
+        Credit => available + held + units <= 120,
+        Refund => held >= units,
+    }
+}
+
 pure fn debit(book: Book, r: Request) -> Decision {
     let (a, h) = stock_at(book, r.source)
-    if a < r.units {
+    if !permitted(Debit, a, h, r.units) {
         commit(book, r, Rejected, book.stock)
     } else {
         commit(book, r, Crediting, map.put(book.stock, r.source, (a - r.units, h + r.units)))
@@ -110,7 +120,7 @@ pure fn debit(book: Book, r: Request) -> Decision {
 
 pure fn credit(book: Book, r: Request) -> Decision {
     let (b, held) = stock_at(book, r.destination)
-    if b + held + r.units > 120 {
+    if !permitted(Credit, b, held, r.units) {
         commit(book, r, Refunding, book.stock)
     } else {
         let (a, h) = stock_at(book, r.source)

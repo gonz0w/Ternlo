@@ -1,5 +1,7 @@
 # Persistent warehouse
 
+Start with the [migrated warehouse](../../design/m19-warehouse.md). Build the entire directory to include typed recovery and transfer policy. The local check exercises PostgreSQL rollback and recovery without guest access.
+
 Try [recoverable transfer sagas](saga/README.md) to exercise duplicate deliveries, interrupted steps and refunds on three fresh Erlang VMs.
 
 The [persistent actor example](../../design/m19-persistent.md) compares cold replay with recovery from recorded snapshots on a local Erlang VM.
@@ -8,7 +10,7 @@ Try [typed event migration and replay](../../design/m19-events.md) locally witho
 
 [Inventory](src/ledger.ternlo) evaluates reservations and transfers. The [PostgreSQL journal](sql/001.sql) persists the commands, changes, snapshots, refund holds and receipts. The [audit module](audit/replay.ternlo) can replay retained events in Ternlo. See [M18 results](../../compiler/M18-RESULTS.md) and the [implementation profile](../../design/m18.md).
 
-## Run the example
+## Run the existing rolling upgrade exercise
 
 Use the existing M16 three-guest lab with its PostgreSQL primary, TLS configuration, guest Cowboy installation and local SSH state. Run from the compiler directory. The M17 and M18 temporary warehouse processes use the same private ports. Leave the sensor deployment running.
 
