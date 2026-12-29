@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 import secrets
+import os
 import subprocess
 import tempfile
 
@@ -37,11 +38,18 @@ def local_database():
 
 
 @contextmanager
-def journal(query):
+def journal(query, receipt=None, admit=lambda: None):
     schema = "wh18_" + secrets.token_hex(6)
     prefix = f"SET LOCAL search_path TO {schema},pg_catalog;"
     ddl = (SQL / "001.sql").read_text()
-    query(f"""BEGIN; SET LOCAL lock_timeout='2s';
+    if receipt is not None:
+        with os.fdopen(os.open(receipt, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as fp:
+            print(schema, file=fp)
+            fp.flush()
+            os.fsync(fp.fileno())
+    admit()
+    try:
+        query(f"""BEGIN; SET LOCAL lock_timeout='2s';
     CREATE SCHEMA {schema};
     {prefix}
     {ddl}
@@ -53,7 +61,11 @@ def journal(query):
     GRANT UPDATE ON commands,nodes,streams,snapshots,outbox TO ternlo_app;
     COMMIT;""")
 
+    except Exception as error:
+        raise RuntimeError("schema ownership unconfirmed, reconcile private receipt") from error
+
     def sql(statement):
+        admit()
         return query(f"BEGIN; SET LOCAL lock_timeout='2s'; {prefix} {statement}; COMMIT;")
 
     try:

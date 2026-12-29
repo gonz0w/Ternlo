@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import secrets
 import shlex
+import signal
 from statistics import median
 import subprocess
 import sys
@@ -54,20 +55,30 @@ def bundle(out):
     return buf.getvalue()
 
 
+def admit(deadline):
+    # Allow for a final stage (38s), DROP and verification (60s),
+    # scratch and readiness checks (30s), and external release.
+    if deadline - time.monotonic() < 180:
+        raise TimeoutError("campaign cleanup reserve")
+
+
+def expired(signum, frame):
+    raise TimeoutError("campaign deadline")
+
+
 @contextmanager
-def guests(out):
+def guests(out, deadline=float("inf")):
     from deploy import healthy, primary, query
 
     data = bundle(out)
     directory = "/dev/shm/ternlo-recovery-" + secrets.token_hex(12)
     if not all(healthy(i) for i in IDS):
         raise RuntimeError("unhealthy service before start")
+    admit(deadline)
     owner = primary()
-    end = time.monotonic() + 450
 
     def stage(i, expr, fault):
-        if time.monotonic() > end:
-            raise TimeoutError("campaign limit")
+        admit(deadline)
         check = 'test "$rc" = 137 && test -s staged || exit 1; cat staged' if fault else 'exit "$rc"'
         cmd = f"""set -eu
 umask 077
@@ -98,9 +109,9 @@ timeout -k 2 30 runuser -u service -- {shlex.join(command(expr))} || rc=$?
             raise RuntimeError("postflight failed for " + ", ".join(failures))
 
 
-def exercise(stage, query, socket, corruption_check=False):
+def exercise(stage, query, socket, corruption_check=False, receipt=None, deadline=float("inf")):
     timings = {}
-    with journal(query) as (schema, sql):
+    with journal(query, receipt, lambda: admit(deadline)) as (schema, sql):
         def run(i, name, expected=None):
             expr = f'warehouse_probe:run({i},{name},"{schema}","{socket}")'
             response = stage(i, "ok=" + expr, expected is not None)
@@ -145,6 +156,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--guests", type=Path, metavar="NEW_REPORT")
     args = parser.parse_args()
+    if args.guests is not None:
+        deadline = time.monotonic() + 550
+        signal.signal(signal.SIGALRM, expired)
+        signal.alarm(550)
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "beam"
         build(out)
@@ -156,13 +171,15 @@ def main():
             return
         if args.guests.exists():
             raise FileExistsError("choose a new report")
-        with guests(out) as (stage, query, socket):
+        admit(deadline)
+        with guests(out, deadline) as (stage, query, socket):
             report = {"guests": []}
             for i in IDS:
                 data = json.loads(stage(i, f"recovery_bench:run({i},measure)", False))
                 data["ns_per_op_median_p95"] = summarize(data["samples"])
                 report["guests"].append(data)
-            report.update(exercise(stage, query, socket))
+            receipt = args.guests.with_name(args.guests.name + ".schema")
+            report.update(exercise(stage, query, socket, receipt=receipt, deadline=deadline))
         with args.guests.open("x") as fp:
             json.dump(report, fp, separators=(",", ":"))
             fp.write("\n")
