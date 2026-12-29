@@ -1,0 +1,52 @@
+module std.mailbox
+
+/// Each durable message has one receipt. Times are absolute host milliseconds.
+pub type Receipt {
+    Pending(Int),
+    Leased(Int, Int),
+    Acknowledged(Int),
+    Cancelled,
+}
+
+const MAX: Int = 9223372036854775807
+
+pure fn acquire(attempt: Int, due: Int, now: Int, lease: Int) -> Option<Receipt> {
+    if attempt >= 0 && attempt < MAX && due >= 0 && now >= due && lease > 0 && now <= MAX - lease {
+        Some(Leased(attempt + 1, now + lease))
+    } else {
+        None
+    }
+}
+
+/// A lease is valid on a half-open interval. Expiry makes the row eligible again.
+pub pure fn claim(receipt: Receipt, now: Int, lease: Int) -> Option<Receipt> {
+    match receipt {
+        Pending(due) => acquire(0, due, now, lease),
+        Leased(n, until) => if n > 0 { acquire(n, until, now, lease) } else { None },
+        Acknowledged(_) => None,
+        Cancelled => None,
+    }
+}
+
+/// Only the winning attempt may retry a successful acknowledgement.
+pub pure fn ack(receipt: Receipt, attempt: Int, now: Int) -> Option<Receipt> {
+    if now < 0 || now > MAX || attempt <= 0 || attempt > MAX {
+        None
+    } else {
+        match receipt {
+            Leased(n, until) => if attempt == n && now < until { Some(Acknowledged(n)) } else { None },
+            Acknowledged(n) => if attempt == n { Some(receipt) } else { None },
+            Pending(_) => None,
+            Cancelled => None,
+        }
+    }
+}
+
+pub pure fn cancel(receipt: Receipt) -> Option<Receipt> {
+    match receipt {
+        Pending(_) => Some(Cancelled),
+        Cancelled => Some(Cancelled),
+        Leased(_, _) => None,
+        Acknowledged(_) => None,
+    }
+}
