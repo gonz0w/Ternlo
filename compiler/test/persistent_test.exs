@@ -101,6 +101,26 @@ defmodule Ternlo.PersistentTest do
              )
   end
 
+  test "generated locals cannot create a synthetic dependency cycle" do
+    assert {:ok, _} =
+             Ternlo.check(@counter <> "fn events() { counter_recover(None, [(1, 3)], 1) }")
+  end
+
+  test "generated adapters cannot be shadowed by imports" do
+    source =
+      String.replace(
+        @counter,
+        "module durable.counter",
+        "module durable.counter\nimport other.{counter_recover}"
+      )
+
+    assert {:error, "actor.ternlo", [%{code: "E1002"}]} =
+             Ternlo.Project.check(%{
+               "actor.ternlo" => source,
+               "other.ternlo" => "module other\npub pure fn counter_recover() -> Int { 1 }"
+             })
+  end
+
   test "normal exit of the trusted owner ends the projection" do
     assert {:ok, a} = Ternlo.compile(@counter)
 
@@ -120,6 +140,11 @@ defmodule Ternlo.PersistentTest do
   end
 
   @app Path.expand("../../examples/durable/audit", __DIR__)
+  test "check reports a persistent actor alongside its two adapters" do
+    output = ExUnit.CaptureIO.capture_io(fn -> Mix.Tasks.Ternlo.Check.run([@app]) end)
+    assert output =~ "persistent.ternlo (2 functions, 1 actors, 0 supervisors)"
+  end
+
   test "typed warehouse cold replay agrees with each real snapshot plus tail" do
     audit =
       (Path.expand("../measurements/m18/recovery.json", __DIR__)

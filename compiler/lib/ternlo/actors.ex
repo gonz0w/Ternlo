@@ -11,7 +11,7 @@ defmodule Ternlo.Actors do
           event = parameter(a.event, a.payload)
           init = callback(item, a.name, "init", [], a.type, a.initial)
           reduce = callback(item, a.name, "apply", [state, event], a.type, a.body)
-          [item, init, reduce | adapters(item)]
+          [item, init, reduce | adapters(item, tree.fields.imported)]
 
         %{kind: :actor, fields: a} = item ->
           state = %{item | kind: :parameter, fields: %{name: a.state, type: a.type, default: nil}}
@@ -55,7 +55,7 @@ defmodule Ternlo.Actors do
 
   # Anchor generated bindings at distinct declaration tokens. The IR uses
   # source offsets as local variable identities, including in generated code.
-  defp adapters(%{fields: a} = item) do
+  defp adapters(%{fields: a} = item, imported) do
     every = Ternlo.Literal.value(a.interval)
 
     unless every in 1..1_000_000,
@@ -93,6 +93,7 @@ defmodule Ternlo.Actors do
 
       adapter = callback(item, a.name, Atom.to_string(op), params, result, body)
       name = Macro.underscore(a.name.text) <> "_" <> Atom.to_string(op)
+      if MapSet.member?(imported, name), do: Symbols.duplicate(%{token | text: name})
 
       %{
         adapter
