@@ -67,6 +67,44 @@ inputs. It defines no stable ABI and grants no listener permission. It does
 not test transport, deadline enforcement, cancellation or packaging.
 The [host proposal](https://github.com/gonz0w/Ternlo/issues/2) tracks those decisions.
 
+### Optional loopback HTTP experiment
+
+[Phase 2](https://github.com/gonz0w/Ternlo/issues/16) exercises the same
+[checked fixture](ops/hosts/http_fixture.exs) in a fresh test VM.
+From `compiler/` in a fresh checkout, use the repository toolchain and
+the existing local Hex cache. [The lab builder](ops/hosts/h2.sh) verifies
+Cowboy 2.14.2, Ranch 2.2.0 and Cowlib 2.16.0 archives before extraction.
+Stop if any archive is missing or its digest differs. This optional test
+uses the resulting dependency beams only and requires no database or keys.
+
+```sh
+MIX_ENV=test mix compile --warnings-as-errors
+sh ops/hosts/h2.sh
+elixir -pa _build/test/lib/ternlo/ebin -pa _build/m16/h2/ebin ops/hosts/loopback_test.exs
+```
+
+The [six tests](ops/hosts/loopback_test.exs) start and stop ephemeral
+listeners on 127.0.0.1. Expect a five-byte `hello` response, rejection above
+the input limits, worker cancellation on disconnect or expiry and immediate
+port reuse after shutdown. Ranch can log `eaddrinuse` and `killed` during
+the intentional occupied-port and deadline tests. Check the test result.
+The default Mix suite does not run this optional command.
+
+The [test adapter](ops/hosts/loopback.exs) admits one connection at a time.
+Its two-second budget starts when Ranch starts the protocol process, before
+reading the request. A connection timer covers the linked Cowboy worker.
+The delay fixture holds that worker before the pure call. The timer test
+does not measure arbitrary application code or external effects.
+
+Only the synthetic HTTP/1.1 GET with an empty body and the exact header
+order in the fixture is supported. Before Cowboy normalizes headers, the
+adapter checks the original bytes (256-byte target, 8 KiB header block),
+then returns them to the socket for Cowboy to parse. Unsupported framing
+closes the connection. The response uses fixed headers checked on the wire
+against 8 KiB and a 4 KiB body cap. This trial depends on the pinned
+`cowboy_http:init/6` entry point and OTP socket pushback. It adds no public
+listener API, package permission or release profile.
+
 ## M8 language core
 
 The [M8 guide](../examples/core/README.md) covers generic interfaces, explicit implementations, combined bounds, opaque types, record updates, tuples, patterns, lists, maps, sets, vectors, loops, Unicode counts and numeric types. Run the [compiler checks](test/language_test.exs) and the standalone dashboard from compiler/.
