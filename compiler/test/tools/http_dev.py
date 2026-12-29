@@ -50,12 +50,19 @@ def running(root, port=0, *, eof=False):
         yield bound
     finally:
         try:
-            output, _ = child.communicate(b"" if eof else b"stop\n", timeout=5)
-            assert child.returncode == 0, output
-        except subprocess.TimeoutExpired:
-            child.kill()
-            child.wait()
-            raise
+            if eof:
+                child.stdin.close()
+            else:
+                # Keep stdin open until exit to prove that stop works without EOF.
+                child.stdin.write(b"stop\n")
+                child.stdin.flush()
+            assert child.wait(timeout=5) == 0, child.stdout.read()
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            child.stdin.close()
+            child.stdout.close()
 
 
 class DevelopmentHost(unittest.TestCase):
