@@ -1,0 +1,49 @@
+#!/bin/bash
+set -eu
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/17/bin
+export LANG=C.UTF-8
+mkdir -p /dev/shm
+mount -t tmpfs -o mode=1777,size=256m tmpfs /dev/shm
+cd /seed
+i=$(cat id)
+hostname h$i
+echo "127.0.0.1 localhost h$i" >/etc/hosts
+ip link set lo up
+ip addr add 10.0.2.15/24 dev eth0
+ip link set eth0 up
+ip route add default via 10.0.2.2
+ip addr add 10.14.0.$i/24 dev eth1
+ip link set eth1 up
+ethtool -K eth1 tso off gso off gro off || :
+chmod 711 /seed
+chmod 755 /seed/app
+chmod -R a+rX /srv/app
+chmod 600 ssh_host admin.pub
+/usr/sbin/sshd -o ListenAddress=10.0.2.15 -o UsePAM=yes -o KbdInteractiveAuthentication=no -o PasswordAuthentication=no -o PermitRootLogin=prohibit-password -o AuthorizedKeysFile=/seed/admin.pub -h /seed/ssh_host
+mkdir -p /data /srv/run
+cp -r app/. /srv/app/
+chmod -R a+rX /srv/app
+cp -r state/. /srv/run/
+chown -R service:service /srv/run
+chmod 700 /srv/run /srv/run/secrets
+chmod 600 /srv/run/secrets/* /srv/run/*.key
+chown -R postgres:postgres /data pg
+chmod 700 pg
+chmod 600 pg/*
+mkdir -p /run/router
+chown service:service /run/router
+ln -sf /run/router/db /srv/run/.s.PGSQL.55439
+if [ -f /seed/edge.bundle ]; then
+  for n in 0 1; do
+    dir=/srv/read$n
+    mkdir -p "$dir"
+    cp -r state/secrets "$dir/"
+    cp reader/identities.json "$dir/secrets/"
+    cp reader/runtime.json "$dir/"
+    chmod 700 "$dir" "$dir/secrets"
+    chmod 600 "$dir/secrets/"*
+    chown -R service:service "$dir"
+    ln -sf /run/router/local "$dir/.s.PGSQL.55439"
+  done
+fi
+exec python3 /seed/agent.py

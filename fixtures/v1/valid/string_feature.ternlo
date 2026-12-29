@@ -1,0 +1,2 @@
+module samples.interpolation
+pub pure fn display(x: Int) -> String { "{x}" }

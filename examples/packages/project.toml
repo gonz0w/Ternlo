@@ -1,0 +1,5 @@
+name = "reader"
+version = "0.1.0"
+
+[dependencies]
+calibrate = { version = "1.0.0", source = "packages/calibrate", mode = "isolated" }

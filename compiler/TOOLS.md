@@ -1,0 +1,76 @@
+# M10 · Ternlo developer tools
+
+Run these commands from the compiler directory with Elixir 1.20, Mix and OTP 29 on PATH. The executable compiles the bootstrap toolchain in this checkout, then restores your working directory. Add this directory's `bin` to PATH to use `ternlo` anywhere. No global installation is required.
+
+```sh
+export PATH="$PWD/bin:$PATH"
+ternlo --help
+ternlo format --check ../examples/rest
+ternlo check ../examples/rest
+ternlo test ../examples/rest
+ternlo build --out _build/rest-build ../examples/rest
+ternlo verify ../examples/rest _build/rest-build
+ternlo docs --out _build/m10/docs ../examples/rest
+ternlo explain E3001
+ternlo repl ../examples/rest
+```
+
+## Try the REST project
+
+At the shell prompt enter each line separately.
+
+```ternlo
+import web.validation as validate
+let seq = 42
+:type seq
+validate.param(map { "seq": seq }, "seq")
+:quit
+```
+
+The last expression returns `{ok,42} : Result<Int, ServiceError>`. Use `:modules`, `:reset` and `:help`. For multiline input put `:{` and `:}` on their own lines around a block. The REPL checks a pure function with the project's sources and replays successful bindings on each evaluation in a fresh OTP VM. It grants no service access. Private representations are withheld. The evaluation process has a three-second timeout and a heap limit. These are development aids for trusted projects, outside the isolated package runner.
+
+Open the generated `index.html` offline and search for `sql.find`, `Reading` or `std.list.map`. It includes public declarations, adjacent `///` comments, named queries and indexed built-ins.
+
+For the [running service](../examples/rest/README.md), use this read-only probe with its existing release and local state. Omit `--probe` to serve a configured release on a free port. The CLI verifies the release against the project before launch.
+
+```sh
+ternlo run --release _build/m9-release --state _build/m9 --port 19443 --probe ../examples/rest
+```
+
+## New projects
+
+```sh
+ternlo new demo
+ternlo generate module util.math demo
+ternlo generate test util.checks demo
+ternlo format demo
+ternlo test demo
+ternlo run --allow-supervisor --allow-output demo
+ternlo new --template lib sample
+ternlo new --template rest site
+ternlo check site
+```
+
+Use the [workspace template and package commands](PACKAGES.md) for a multi-package application.
+
+Choose unused paths. Generators refuse to overwrite existing files. The REST template copies source, SQL and web configuration. Provision certificates, credentials and database state separately. Formatting preserves line breaks within expressions and checks tokens and logical layout before writing. Use `--check` for CI.
+
+## Editor
+
+[Install the extension](../editors/vscode/README.md) or connect an LSP client to `ternlo lsp` over standard input and output. Open the trusted `examples/rest` folder. In `src/app.ternlo`, hover over `validate.reading`, preview a rename, or jump from `sql.find` to the SQL query. Delete the final letter of `reading` to try a checked quick fix. In `src/client.ternlo` request completion after `r.` inside `encode`.
+
+The server checks full in-memory Ternlo documents and reads SQL from disk. It reports the first failing project check, retaining the last good index for completion. Rename covers indexed functions, parameters and locals. It checks the proposed project and rejects ambiguous edits. External consumers are outside its scope. Tasks operate on saved files. This preview indexes the project source tree and selected standard library APIs. It does not resolve separate package workspaces.
+
+## Verification
+
+```sh
+mix test test/tools_test.exs
+python3 test/tools/lsp.py
+```
+
+To exercise the actual VS Code extension host, run `npm ci --ignore-scripts` inside `editors/vscode`, then run from `compiler` with a local VS Code CLI on PATH and an isolated profile. The test temporarily edits an unsaved buffer and reverts it. Use a clean checkout.
+
+```sh
+profile=$(mktemp -d)
+TERNLO_PATH="$PWD/bin/ternlo" code --user-data-dir="$profile" --extensions-dir="$profile/extensions" --disable-workspace-trust --disable-telemetry --skip-welcome --skip-release-notes --extensionDevelopmentPath="$PWD/../editors/vscode" --extensionTestsPath="$PWD/test/tools/vscode.js" "$PWD/../examples/rest"
+```

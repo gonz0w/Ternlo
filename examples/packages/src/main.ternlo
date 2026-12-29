@@ -1,0 +1,6 @@
+module reader.app
+
+pub fn main(grants: Grants) -> Unit ! CallError {
+    let value = grants.packages.call("calibrate", 20, Deadline.after_ms(5000))?
+    grants.output.line("Calibrated reading {value}")?
+}

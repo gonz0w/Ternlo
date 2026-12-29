@@ -1,0 +1,10 @@
+module samples.generic
+import std.list as lists
+import app.{Item, Id}
+
+pub type Box<T> { value: T, }
+pub type Lookup<T> { Found(T), Missing, }
+
+pub fn unwrap(input: Box<List<Option<Int>>>) -> List<Option<Int>> {
+    input.value
+}

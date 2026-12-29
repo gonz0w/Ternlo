@@ -1,0 +1,146 @@
+# Ternlo bootstrap compiler
+
+Phase 2, milestone M18. This dependency-free Mix project compiles a UTF-8 source file or a directory of Ternlo modules into standalone BEAM files. The compiler never loads the generated module.
+
+See the [M18 results](M18-RESULTS.md), [durability profile](../design/m18.md) and [warehouse runbook](../examples/durable/README.md) for persistent stock, distributed transfers and recovery.
+
+See the [M17 results](M17-RESULTS.md) and [language profile](../design/m17.md) for typed remote actors, structured I/O, source libraries, the debugger and the three-guest warehouse exercise.
+
+See the [M16 results](M16-RESULTS.md), [implemented language profile](../design/m16.md) and [distributed application](../examples/mature/README.md) for the current three-guest deployment.
+
+See the [M15 runbook](ops/hosts/M15.md), [benchmark analysis](M15-RESULTS.md) and [recovery dashboard](measurements/m15/dashboard.html) for replicated reads, faster promotion, HTTP/2, batching and elastic readers.
+
+See the [M14 virtual host runbook](ops/hosts/README.md) and [M14 results](M14-RESULTS.md) for three Linux guests, replicated PostgreSQL, service discovery and power-loss tests.
+
+See the [M13 cluster guide](../examples/cluster/README.md) and [scaling and failure results](M13-RESULTS.md) for distributed actors, deployment and recovery.
+
+See the [deployment runbook](PRODUCTION.md) and [measured M12 results](M12-RESULTS.md) for parallel builds, incremental code generation, signed source verification, rollout and load testing.
+
+Start with the [developer tools guide](TOOLS.md) for the CLI, formatter, language server, VS Code extension, offline docs and interactive shell.
+
+See the [package guide](PACKAGES.md) for reviewed source workspaces, registry operations, approval and auditing. The [M11 REST example](../examples/rest-packages/README.md) exercises independently versioned packages on OTP and PostgreSQL.
+
+## Try it
+
+From the repository root with Elixir 1.20 and OTP 29 installed, run
+
+```sh
+cd compiler
+mix compile --warnings-as-errors
+mix test --warnings-as-errors
+mix format --check-formatted
+mix ternlo.parse ../fixtures/v1/valid/decoder.ternlo
+mix ternlo.parse --ast ../fixtures/v1/valid/decoder.ternlo
+mix ternlo.check ../fixtures/v1/valid/decoder.ternlo
+mix ternlo.build ../examples/sensors/src/wire.ternlo
+erl -boot start_clean -noshell -pa _build/ternlo -eval "$(cat ../examples/sensors/verify.erl)"
+```
+
+For a failure example, run `mix ternlo.parse ../fixtures/v1/invalid/width.ternlo`. Expect a nonzero exit and P1202 at line 2, column 25. The Mix task is a development entry point. It does not install a global ternlo command.
+
+## M9 typed database and HTTP libraries
+
+The [multi-sensor REST tutorial](../examples/rest/README.md) covers the new std.sql, std.db, std.http and std.json APIs. Pass the project root to `mix ternlo.check ../examples/rest` to load its offline query catalog. Build with `mix ternlo.release ../examples/rest _build/m9-release`. The [compiler tests](test/web_test.exs) include a second schema and negative cases. The [live fixture](../examples/rest/verify.py) uses a dedicated PostgreSQL cluster.
+
+## M8 language core
+
+The [M8 guide](../examples/core/README.md) covers generic interfaces, explicit implementations, combined bounds, opaque types, record updates, tuples, patterns, lists, maps, sets, vectors, loops, Unicode counts and numeric types. Run the [compiler checks](test/language_test.exs) and the standalone dashboard from compiler/.
+
+```sh
+mix test test/language_test.exs
+mix ternlo.test ../examples/core/src
+mix ternlo.build --out _build/core ../examples/core/src
+mix ternlo.verify ../examples/core/src _build/core
+erl -boot start_clean -noshell -pa _build/core -eval "$(cat ../examples/core/verify.erl)"
+```
+
+## M7 persistent service
+
+The [service tutorial](../examples/service/README.md) covers the packaged OTP runtime, typed local and remote readings, PostgreSQL setup, authenticated HTTPS, replay semantics and the lost-reply integration test. Run `mix ternlo.release ../examples/service _build/m7-release` to build the fixed v1 service offline. Add `--verify` before the project path to compare a release against a fresh build.
+
+## M6 resources and isolated dependencies
+
+The [resource example](../examples/resources/README.md) exercises a read-only file grant, scoped leases and monitored cleanup on OTP. The [package example](../examples/packages/README.md) includes the Linux worker build, operator approval and isolation tests. From compiler/ run
+
+```sh
+mix ternlo.run --allow-supervisor --allow-output --read-file ../examples/resources/input.txt ../examples/resources/src
+mix ternlo.build --out _build/packages ../examples/packages
+mix ternlo.verify ../examples/packages _build/packages
+```
+
+The sealed function bound `T: Sendable` is checked recursively after type substitution, including through first-class function references. Secrets, live handles and callbacks cannot satisfy it. A lease may only be read through its scoped binding. The host retains descriptors.
+
+Manifest projects use offline exact-version local packages and a reviewed project.lock. Only `mix ternlo.lock ROOT` updates the lock. Use dedicated output directories for byte-for-byte verification. Untrusted execution is limited to the isolated TLW1 integer subset. The Linux integration test requires an explicitly selected worker image and is excluded from ordinary Mix tests.
+
+## M5 supervised monitor
+
+From compiler/ run the trusted [two-sensor application](../examples/monitor/README.md) with both grants explicitly enabled.
+
+```sh
+mix ternlo.check ../examples/monitor/src
+mix ternlo.run --allow-supervisor --allow-output ../examples/monitor/src
+mix ternlo.build --out _build/monitor ../examples/monitor/src
+erl -boot start_clean -noshell -pa _build/monitor -eval "$(cat ../examples/monitor/verify.erl)"
+```
+
+The launcher requires one exported `main(grants: Grants)` returning Unit or Unit ! CallError. The M5 grants record requires both scopes. Missing either flag fails before main runs. The [runtime](src/ternlo_rt.erl) uses native OTP supervision, per-instance admission credits and a revocable output handle. Building runtime-dependent sources also writes the three runtime modules. The [actor tests](test/actors_test.exs) cover both compile-time diagnostics and execution on stock OTP. Use first-party code only.
+
+## M4 sensor alerts
+
+From compiler/ run
+
+```sh
+mix ternlo.check ../examples/alerts/src
+mix ternlo.test ../examples/alerts/src
+mix ternlo.build ../examples/alerts/src
+erl -boot start_clean -noshell -pa _build/ternlo -eval "$(cat ../examples/alerts/verify.erl)"
+```
+
+The [fixture module](../examples/alerts/src/main.ternlo) passes north at 29, west at 30 and east at 34 to [alerts](../examples/alerts/src/alerts.ternlo). The default limit includes west and east. The named override of 34 includes only east. The [Erlang harness](../examples/alerts/verify.erl) checks both digests and empty input, then verifies that a private test is absent from normal exports. The application returns UTF-8 lines. The harness prints them locally.
+
+- Directory commands recursively collect .ternlo files. Each file declares one module. [Project](lib/ternlo/project.ex) checks dependencies first and rejects cycles, duplicate modules and private imports. Pass the entire source directory to rebuild callers after changing defaults. The compiler resolves public interfaces from source in memory.
+- Named functions, records and variants accept generic parameters. Local function values use full positional arity. Direct calls support trailing literal defaults or references to literal constants, overridden by name. Pure callbacks can capture immutable locals. The checker rejects ordinary calls in pure callbacks.
+- Import `std.list` for map, filter, fold, first, length, reverse and integer sum. Fold passes accumulator then item. List comprehensions have one generator and an optional Boolean filter. Use `Some(x)` and `None` for Option. Interpolation accepts Int, Bool and String. Escape braces by doubling them.
+- Constrain Int by value or String by Unicode scalar length with an inclusive interval. A literal is checked at compile time. For a named constraint Port, `Port.parse(n)` returns Option<Port> and `p.value()` returns the underlying value. Computed numbers cannot implicitly narrow.
+- Import `std.assert` for equal and fail. Mark private zero-argument Unit functions with `@test`. Builds record test names without running them. The test command compiles temporary test exports and runs each test in a monitored process with a five-second deadline on a fresh OTP VM. It reports the name and status without printing assertion operands. Run `mix ternlo.test ../fixtures/v1/semantic/failing_test.ternlo` to exercise a deliberate nonzero exit.
+
+## BEAM backend
+
+The final command under Try it runs the [trusted acceptance harness](../examples/sensors/verify.erl) on stock OTP. It requires Elixir and Ternlo to be absent from the runtime code path and checks all five [M3 vectors](../design/roadmap.md). Its final line should read `M3: 5/5 passed on OTP 29`.
+
+- `Ternlo.lower/1` runs the checker and returns `{:ok, ir}` or diagnostics. Inspect the typed tree with `mix run -e 'IO.inspect(Ternlo.lower(File.read!("../examples/sensors/src/wire.ternlo")), limit: :infinity)'`.
+- Each instruction in [IR](lib/ternlo/ir.ex) records its type, byte span and source line. Bindings use numeric source identities. Explicit temporaries preserve operand order across calls and record construction. Pipeline input becomes the first argument. Direct calls carry a tail-position flag.
+- [Forms](lib/ternlo/forms.ex) emits Erlang abstract forms. Guard failure resumes the remaining match arms. Guard faults remain faults. The ? operator exits by a private tagged throw caught only at the enclosing fallible function. Other errors are never converted into a typed failure.
+- `Ternlo.compile/1` returns `{:ok, %{name: name, beam: binary, ir: ir, manifest: metadata}}` or diagnostics. The [OTP worker](priv/compile.escript) runs under escript in a fresh process using fixed compile:noenv_forms options. Only compiler-produced forms go into its private temporary directory. The worker isolates generated atoms from the calling VM. It is not an OS sandbox for hostile projects.
+- `mix ternlo.build [--out DIR] PATH` writes a .beam and .ternlo.json sidecar, defaulting to _build/ternlo. The sidecar has the compiler and OTP versions, source and artifact digests, public functions and data declarations, and function-level locations. Private runtime layouts are experimental. The M3 Erlang harness calls a trusted raw export. No foreign input validation wrapper or exit-safe application launcher exists yet.
+
+M3 covers the single-module decoder subset, including calls, comparison and integer arithmetic, branches, pattern matching, binary fields, record access and typed error propagation. Only literal module constants are lowered. B1001 reports unsupported lowering or target limits. B1002 reports worker or OTP compiler failures. Generated forms have a 16 MiB serialized-size limit. The compiler is a developer tool for trusted local sources. Full resource isolation, a stable ABI and production deployment remain later milestones.
+
+## Semantic analysis
+
+Run `mix ternlo.check ../fixtures/v1/semantic/unhandled.ternlo` for a syntactically valid program that exits nonzero with E3001 at line 10, column 9. The parser deliberately accepts this program.
+
+`Ternlo.check/1` returns `{:ok, %{tree: tree, functions: signatures, types: types}}` or `{:error, diagnostics}`. Types are indexed by half-open byte spans `{start, stop}`. Internal variables in inferred private signatures are compilation-local references. Syntax diagnostics pass through. Analysis stops on the first semantic diagnostic.
+
+- Collect module-local declarations and constructor signatures before checking bodies. Require annotations for public and recursive functions. Reject duplicate bindings, shadowing, unknown names and private types in public contracts.
+- Unify nominal records, variants, Int, Bool, Bytes, Unit, String, Option and Result. Infer private helpers and instantiate their signatures at calls. Check direct calls, simple pipelines, fields, branches, byte widths and earlier unsigned length references.
+- Check match coverage for constructors and nested payloads. Guards must be pure Bool expressions and never establish coverage. Integer, string and binary domains require a fallback. Binary reachability detects repeated equivalent segment shapes, not arbitrary overlapping byte layouts.
+- Check purity at direct calls and guards. Check propagation against the enclosing error type. Track pending Results through bindings, branches, early exits and transfers. Conservatively reject generic transfers with unresolved obligations and projections that might discard pending fields.
+
+The checker rejects storing pending Results in collections or discarding them through generic callbacks. Use list.traverse for a pure fallible traversal. Runtime authority checks cover local supervision, output, file reads and isolated integer workers. General foreign operations and arbitrary resource adapters remain unsupported. See [semantic fixtures](../fixtures/v1/preview.md) and the [type design](../design/types.md).
+
+## Front end
+
+- `Ternlo.Lexer.scan/1` returns physical tokens with text, comments, documentation, newlines and EOF. Identifiers stay binary strings. No source text is evaluated or converted into atoms.
+- `Ternlo.Layout.logical/1` removes trivia and resolves logical newlines. A brace block nested in a call re-enables statement boundaries.
+- `Ternlo.parse/1` returns `{:ok, %Ternlo.Node{}}` or `{:error, [%Ternlo.Diagnostic{} | ...]}`. Node fields retain children and significant tokens. Source offsets are half-open byte ranges. Lines and Unicode scalar columns are one-based. Tabs count as one column.
+- Lexical errors stop the scan. Parsing recovers at recognizable declaration boundaries and returns up to 20 diagnostics. The renderer omits raw source. Explicit AST output includes source tokens and should be treated as sensitive.
+- Current limits are 1 MiB of source, 100,000 physical tokens and 128 nested parentheses, brackets or braces. These are initial front-end safeguards, not a complete compiler resource policy.
+
+## Supported syntax
+
+Scoped using blocks, Sendable function bounds, concrete actors, declarative supervisors, modules and imports, attributes, records, variants, simple generic declarations, nested named types, constants, pure and ordinary functions, parameters and defaults, fallible signatures, blocks, immutable bindings, match and guards, if, integer and Boolean literals, interpolated, multiline and raw strings, list and byte literals, tuple expressions, calls, named arguments, selections, unary and binary operators, grouped propagation, pipelines, constrained declarations, function types, list comprehensions and arrow lambdas. Patterns include bindings, wildcard, integer and string literals, Unit, simple constructors and binary fields with named or fixed lengths and final rest.
+
+The [full grammar](../design/grammar.md) is broader. Unsupported forms include generic actors, method-level generic parameters, nested interval patterns, opaque refinements, durations outside supervisor policy and general compile-time execution. Unsupported input may report a general syntax error. Format spelling is checked here. Use the checker for width fit, length dependencies, call signatures, purity and exhaustiveness.
+
+See the [fixture index](../fixtures/v1/README.md) and [approved roadmap](../design/roadmap.md). The preview coverage plan distinguishes running parser tests from later semantic and runtime cases.

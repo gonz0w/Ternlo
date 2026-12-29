@@ -1,0 +1,36 @@
+module web.tests
+import web.client as client
+import web.validation as validate
+import std.assert
+import std.json
+
+pure fn round_trip(reading: client.Reading) -> client.Reading ! ServiceError {
+    let encoded = json.encode(client.encode(reading))?
+    client.decode(json.decode(encoded)?, reading.sensor)?
+}
+
+@test
+fn reading_codec() {
+    let reading = client.Reading(sensor: 7, sequence: 42, tenths: -10, alert: false)
+    match round_trip(reading) {
+        Ok(r) => assert.equal(r.tenths, -10),
+        Err(_) => assert.fail("round trip failed"),
+    }
+    let invalid = client.Reading(..reading, alert: true)
+    match round_trip(invalid) {
+        Ok(_) => assert.fail("inconsistent alert accepted"),
+        Err(_) => (),
+    }
+}
+
+@test
+fn strict_json() {
+    match json.decode("{{\"x\":1,\"x\":2}}") {
+        Ok(_) => assert.fail("duplicate key accepted"),
+        Err(_) => (),
+    }
+    match validate.reading(JObject(map { "sequence": JInt(42), "tenths": JBool(false) }), 42) {
+        Ok(_) => assert.fail("wrong JSON type"),
+        Err(_) => (),
+    }
+}

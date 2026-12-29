@@ -1,0 +1,32 @@
+module std.query
+import std.list
+
+pub opaque type Select {
+    table: String,
+    columns: List<String>,
+    filters: List<String>,
+    sort: String,
+    count: Int,
+}
+
+pub pure fn select(table: String, columns: List<String>, descending: String) -> Select {
+    Select(table: table, columns: columns, filters: [], sort: descending, count: 50)
+}
+
+pub pure fn bind(q: Select, column: String) -> Select {
+    Select(..q, filters: [column, ..q.filters])
+}
+
+pub pure fn limit(q: Select, count: Int) -> Select {
+    Select(..q, count: count)
+}
+
+pub pure fn plan(q: Select) -> Json {
+    JObject(map {
+        "from": JString(q.table),
+        "select": JArray([for name in q.columns => JString(name)]),
+        "where": JArray([for name in list.reverse(q.filters) => JString(name)]),
+        "descending": JString(q.sort),
+        "limit": JInt(q.count),
+    })
+}

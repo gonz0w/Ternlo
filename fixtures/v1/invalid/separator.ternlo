@@ -1,0 +1,2 @@
+module bad
+pub type Box { value: Int extra: Int }

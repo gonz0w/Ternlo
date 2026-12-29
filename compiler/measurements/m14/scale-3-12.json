@@ -1,0 +1,44 @@
+{
+  "requests": 41460,
+  "seconds": 30.008,
+  "success_per_second": 1380.7,
+  "failed": 28,
+  "statuses": {
+    "ConnectionResetError54": 14,
+    "200": 33152,
+    "201": 8280,
+    "OSError22": 11,
+    "503": 3
+  },
+  "latency_ms": {
+    "50": 7.656,
+    "95": 17.283,
+    "99": 20.411
+  },
+  "hosts": 3,
+  "clients": 12,
+  "primary": 2,
+  "actors": [
+    {
+      "local": 931,
+      "remote": 1844,
+      "received": 1830
+    },
+    {
+      "local": 911,
+      "remote": 1831,
+      "received": 1848
+    },
+    {
+      "local": 922,
+      "remote": 1842,
+      "received": 1839
+    }
+  ],
+  "audit": [
+    8280,
+    0
+  ],
+  "lost_acknowledged": 0,
+  "failed_writes": 12
+}

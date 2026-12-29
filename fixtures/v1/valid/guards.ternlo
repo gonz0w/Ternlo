@@ -1,0 +1,9 @@
+module samples.guards
+
+fn choose(input, ready) {
+    match input {
+        Ok(Some(x)) if ready => x,
+        Ok(_) => 0,
+        Err(_) => -1,
+    }
+}

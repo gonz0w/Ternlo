@@ -1,0 +1,10 @@
+module samples.binary
+
+fn read(data) {
+    match data {
+        <<len:u16le, payload:bytes(len), ..rest>> if len > 0 => Some(payload),
+        <<-1:i8, _:bytes(2),>> => None,
+        <<>> => None,
+        _ => None,
+    }
+}

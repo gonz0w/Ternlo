@@ -1,0 +1,50 @@
+module warehouse.stock
+import std.assert
+import std.task
+
+pub actor Inventory {
+    state available: Int = 100
+
+    ask Reserve(units: Int) -> Int {
+        if units > 0 && units <= available {
+            reply(available - units, available - units)
+        } else {
+            reply(-1, available)
+        }
+    }
+
+    ask Available() -> Int { reply(available, available) }
+}
+
+pub supervisor Depot {
+    strategy: OneForOne
+    max_restarts: 3
+    within: 10s
+    capacity: 32
+    shutdown: 1s
+    child stock: Inventory = Inventory()
+}
+
+pub fn boot(grant: SupervisorGrant) -> Depot ! CallError {
+    grant.start(Depot())?
+}
+
+pub fn reserve(peer: Remote<Inventory>, units: Int, d: Deadline) -> Int ! CallError {
+    peer.ask(Reserve(units), d)?
+}
+
+fn read(peer: Remote<Inventory>, d: Deadline) -> Int ! ServiceError {
+    match peer.ask(Available(), d) {
+        Ok(n) => n,
+        Err(_) => Err(ServiceError.Unavailable)?,
+    }
+}
+
+pub fn balances(left: Remote<Inventory>, right: Remote<Inventory>, d: Deadline) -> List<Int> ! ServiceError {
+    task.parallel([limit => read(left, limit), limit => read(right, limit)], d)?
+}
+
+@test
+fn independent_orders() {
+    assert.schedules([4, 3, 7], 100, (stock, n) => stock - n, stock => stock == 86)
+}

@@ -1,0 +1,21 @@
+module web.policy
+import std.assert
+import std.list
+
+pub pure fn high(tenths: Int) -> Bool {
+    tenths >= 300
+}
+
+pub async fn hot(rows: List<(Int, Int)>) -> Int {
+    list.length([for (seq, t) in rows if high(t) => seq])
+}
+
+pub async fn cold(rows: List<(Int, Int)>) -> Int {
+    list.length([for (seq, t) in rows if !high(t) => seq])
+}
+
+@test
+fn invariants() {
+    assert.property(16, 500, t => high(t) == (t >= 300))
+    assert.schedules([300, 299, 301], 0, (n, t) => if high(t) { n + 1 } else { n }, n => n == 2)
+}

@@ -1,0 +1,37 @@
+module monitor.cache
+
+import sensors.wire.{Reading}
+
+pub actor LatestReading {
+    state current: Option<Reading> = None
+
+    on Publish(item: Reading) {
+        match current {
+            None => next(Some(item)),
+            Some(old) => if item.sequence > old.sequence {
+                next(Some(item))
+            } else {
+                next(current)
+            },
+        }
+    }
+
+    ask Read() -> Option<Reading> {
+        reply(current, current)
+    }
+}
+
+pub supervisor SensorTree {
+    strategy: OneForOne
+    max_restarts: 3
+    within: 10s
+    capacity: 8
+    shutdown: 1s
+
+    child west: LatestReading = LatestReading()
+    child east: LatestReading = LatestReading()
+}
+
+pub fn start_tree(grant: SupervisorGrant) -> SensorTree ! CallError {
+    grant.start(SensorTree())?
+}

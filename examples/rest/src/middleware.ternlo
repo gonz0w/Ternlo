@@ -1,0 +1,17 @@
+module web.middleware
+import std.map
+
+// Reusable Ternlo middleware validates the resource before running a handler.
+pub pure fn positive_id(
+    key: String,
+    next_handler: fn(Database, Map<String, Int>, Json, Deadline) -> Result<(Int, Json), ServiceError>,
+) -> fn(Database, Map<String, Int>, Json, Deadline) -> Result<(Int, Json), ServiceError> {
+    (repo, params, body, deadline) => match map.get(params, key) {
+        Some(id) => if id > 0 && id <= 4294967295 {
+            next_handler(repo, params, body, deadline)
+        } else {
+            Err(ServiceError.InvalidRequest)
+        },
+        None => Err(ServiceError.InvalidRequest),
+    }
+}

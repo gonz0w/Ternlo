@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Ternlo · Recovery trials</title>
+<style>
+body{background:#f4f6f5;color:#142d35;font:16px/1.55 system-ui;margin:0 auto;padding:5vw;max-width:1010px}
+header{background:#0e3540;color:white;border-radius:18px;padding:30px}
+h1{font-size:clamp(25px,4vw,40px);margin:10px 0}h2{margin:34px 0 6px}p{margin:5px 0 16px}
+section{padding:16px 20px;background:white;border-radius:14px;margin:18px 0;overflow:auto}
+table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:10px;border-bottom:1px solid #e4ece8;white-space:nowrap}
+th{font-weight:500;font-size:13px}strong{color:#a64321}small{letter-spacing:.12em}
+b{color:#067362}summary{cursor:pointer;padding:8px}
+i{height:10px;background:#179583;display:block;border-radius:4px}
+.band{min-width:130px;background:#edf2ef;border-right:2px solid #cd6b33}
+code{font-size:13px}
+</style><header><small>TERNLO / M15 &nbsp; • &nbsp; THREE VIRTUAL HOSTS</small><h1>Recovery under load</h1>
+One Mac · PostgreSQL 17 · OTP 29 · TLS · synchronous replication</header><h2>Final trials</h2><p>Power cut to first confirmed new write. The orange line marks five seconds.</p><section><table><tr><th>Lost host</th><th>Role</th><th>Elapsed</th><th>0 → 5 s</th><th>Failed reads</th><th>PUT replays</th><th>Checks</th></tr><tr><td>h2</td><td>async</td><td>0.172 s</td>
+            <td><div class="band"><i style="width:3.45%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>2</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>sync</td><td>3.588 s</td>
+            <td><div class="band"><i style="width:71.76180000000001%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>14</td><td><b>Passed</b></td></tr><tr><td>h1</td><td>primary</td><td>2.838 s</td>
+            <td><div class="band"><i style="width:56.7626%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>17</td><td><b>Passed</b></td></tr><tr><td>h2</td><td>primary</td><td>3.005 s</td>
+            <td><div class="band"><i style="width:60.0904%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>18</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>primary</td><td>2.171 s</td>
+            <td><div class="band"><i style="width:43.421400000000006%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>14</td><td><b>Passed</b></td></tr></table></section><h2>Before fresh-connection retry</h2><p>Power cut to first confirmed new write. The orange line marks five seconds.</p><section><table><tr><th>Lost host</th><th>Role</th><th>Elapsed</th><th>0 → 5 s</th><th>Failed reads</th><th>PUT replays</th><th>Checks</th></tr><tr><td>h3</td><td>async</td><td>0.006 s</td>
+            <td><div class="band"><i style="width:0.1274%;background:#bf5b30"></i></div></td>
+            <td>1 / 384</td><td>6</td><td><strong>read failed</strong></td></tr><tr><td>h2</td><td>sync</td><td>3.296 s</td>
+            <td><div class="band"><i style="width:65.9126%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>13</td><td><b>Passed</b></td></tr><tr><td>h1</td><td>primary</td><td>2.672 s</td>
+            <td><div class="band"><i style="width:53.438199999999995%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>15</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>primary</td><td>1.337 s</td>
+            <td><div class="band"><i style="width:26.737%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>9</td><td><b>Passed</b></td></tr><tr><td>h2</td><td>primary</td><td>2.751 s</td>
+            <td><div class="band"><i style="width:55.0202%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>15</td><td><b>Passed</b></td></tr></table></section><h2>Process exit detection</h2><p>Power cut to first confirmed new write. The orange line marks five seconds.</p><section><table><tr><th>Lost host</th><th>Role</th><th>Elapsed</th><th>0 → 5 s</th><th>Failed reads</th><th>PUT replays</th><th>Checks</th></tr><tr><td>h2</td><td>async</td><td>0.170 s</td>
+            <td><div class="band"><i style="width:3.3916000000000004%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>1</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>sync</td><td>2.507 s</td>
+            <td><div class="band"><i style="width:50.1364%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>9</td><td><b>Passed</b></td></tr><tr><td>h1</td><td>primary</td><td>Outside run</td>
+            <td><div class="band"><i style="width:100%;background:#bf5b30"></i></div></td>
+            <td>0 / 384</td><td>84</td><td><strong>writer recovery exceeded target, no new write observed</strong></td></tr><tr><td>h2</td><td>primary</td><td>2.705 s</td>
+            <td><div class="band"><i style="width:54.092600000000004%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>16</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>primary</td><td>0.506 s</td>
+            <td><div class="band"><i style="width:10.126%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>5</td><td><b>Passed</b></td></tr></table></section><h2>Replication tuning</h2><p>Power cut to first confirmed new write. The orange line marks five seconds.</p><section><table><tr><th>Lost host</th><th>Role</th><th>Elapsed</th><th>0 → 5 s</th><th>Failed reads</th><th>PUT replays</th><th>Checks</th></tr><tr><td>h3</td><td>async</td><td>0.007 s</td>
+            <td><div class="band"><i style="width:0.142%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>2</td><td><b>Passed</b></td></tr><tr><td>h2</td><td>sync</td><td>3.296 s</td>
+            <td><div class="band"><i style="width:65.9216%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>14</td><td><b>Passed</b></td></tr><tr><td>h1</td><td>primary</td><td>3.173 s</td>
+            <td><div class="band"><i style="width:63.4574%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>19</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>primary</td><td>Outside run</td>
+            <td><div class="band"><i style="width:100%;background:#bf5b30"></i></div></td>
+            <td>0 / 384</td><td>66</td><td><strong>writer recovery exceeded target, no new write observed</strong></td></tr><tr><td>h2</td><td>primary</td><td>Outside run</td>
+            <td><div class="band"><i style="width:100%;background:#bf5b30"></i></div></td>
+            <td>0 / 384</td><td>66</td><td><strong>writer recovery exceeded target, no new write observed</strong></td></tr></table></section><h2>Initial trials</h2><p>Power cut to first confirmed new write. The orange line marks five seconds.</p><section><table><tr><th>Lost host</th><th>Role</th><th>Elapsed</th><th>0 → 5 s</th><th>Failed reads</th><th>PUT replays</th><th>Checks</th></tr><tr><td>h1</td><td>primary</td><td>4.502 s</td>
+            <td><div class="band"><i style="width:90.0484%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>27</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>primary</td><td>3.502 s</td>
+            <td><div class="band"><i style="width:70.0332%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>23</td><td><b>Passed</b></td></tr><tr><td>h2</td><td>primary</td><td>5.340 s</td>
+            <td><div class="band"><i style="width:100%;background:#bf5b30"></i></div></td>
+            <td>0 / 384</td><td>32</td><td><strong>writer recovery exceeded target</strong></td></tr><tr><td>h2</td><td>async</td><td>0.169 s</td>
+            <td><div class="band"><i style="width:3.3738%;background:#179583"></i></div></td>
+            <td>0 / 384</td><td>3</td><td><b>Passed</b></td></tr><tr><td>h3</td><td>sync</td><td>Outside run</td>
+            <td><div class="band"><i style="width:100%;background:#bf5b30"></i></div></td>
+            <td>0 / 384</td><td>78</td><td><strong>no new write observed</strong></td></tr></table></section><p>Reads include transparent retries within one second. PUTs are reconciled separately. The five-second objective applies to primary failure.</p><h2>Continuous traffic</h2><section>57,600 requests over 240 seconds at 240 requests/s.
+    <table><tr><th>Request</th><th>Failures</th><th>Attempt errors</th><th>p50 ms</th><th>p95 ms</th><th>p99 ms</th></tr><tr><td>reads</td><td>0 / 46,080</td><td>283</td><td>1.723</td><td>2.066</td><td>2.705</td></tr><tr><td>writes</td><td>0 / 11,520</td><td>0</td><td>4.819</td><td>5.69</td><td>6.738</td></tr></table></section><h2>Cross-host trace</h2><p>Parent spans establish order across independent guest clocks. Times are local durations.</p><section><details open><summary>Idempotent replay · <code>f51cd65bb7d9e0fa8a55266da61848cc</code></summary><table><tr><th>Host</th><th>Operation</th><th>Span</th><th>Parent</th><th>Duration</th></tr><tr><td>h1</td><td>http</td><td><code>0c8bd281d0021721</code></td><td><code>—</code></td><td>2 ms</td></tr><tr><td>h1</td><td>classify</td><td><code>5068ad80cdda7e3d</code></td><td><code>0c8bd281d0021721</code></td><td>1 ms</td></tr><tr><td>h2</td><td>actor</td><td><code>770d44f7af959581</code></td><td><code>5068ad80cdda7e3d</code></td><td>0 ms</td></tr><tr><td>h1</td><td>store</td><td><code>e68e5dae628c0cf3</code></td><td><code>0c8bd281d0021721</code></td><td>0.25 ms</td></tr><tr><td>h1</td><td>find</td><td><code>efd834d8c4131c0f</code></td><td><code>0c8bd281d0021721</code></td><td>0.21 ms</td></tr></table></details></section></html>

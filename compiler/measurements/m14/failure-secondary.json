@@ -1,0 +1,35 @@
+{
+  "requests": 300,
+  "seconds": 9.97,
+  "success_per_second": 28.18,
+  "failed": 19,
+  "statuses": {
+    "201": 55,
+    "200": 226,
+    "ConnectionResetError54": 1,
+    "SSLEOFError8": 13,
+    "ConnectionRefusedError61": 4,
+    "504": 1
+  },
+  "latency_ms": {
+    "50": 2.948,
+    "95": 5.734,
+    "99": 6.517
+  },
+  "killed": 1,
+  "old_primary": 2,
+  "rate": 30,
+  "old_boot": "b94d60d2-2afe-4219-92f4-d93d6d483fef",
+  "new_primary": 2,
+  "first_read_ms": 136.51,
+  "first_write_ms": 503.49,
+  "longest_gap_ms": 171.36,
+  "replays": 5,
+  "committed_before_replay": 0,
+  "audit": [
+    60,
+    0
+  ],
+  "rejoin_seconds": 4.58,
+  "new_boot": "dcf0e3b7-dfc3-4acc-aa6c-c28b903ebea7"
+}

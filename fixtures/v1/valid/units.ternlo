@@ -1,0 +1,8 @@
+module samples.units
+@test
+fn check() {
+    match save() {
+        Ok(()) => (),
+        Err(reason) => report(reason),
+    }
+}

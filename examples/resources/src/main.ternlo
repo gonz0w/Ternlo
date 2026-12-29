@@ -1,0 +1,18 @@
+module demo.resources
+
+pub pure fn transferable<T: Sendable>(x: T) -> T { x }
+
+pub fn load(source: ReadFile, limit: Int) -> Bytes ! CallError {
+    using input = source.open_read()? {
+        input.read_all(limit)?
+    }
+}
+
+pub fn main(grants: Grants) -> Unit ! CallError {
+    let owned = transferable(load(grants.input, 64)?)
+    if owned == bytes[79, 75, 10] {
+        grants.output.line("Read OK and released input")?
+    } else {
+        grants.output.line("Unexpected data")?
+    }
+}

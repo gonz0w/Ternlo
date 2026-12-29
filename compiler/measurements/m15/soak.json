@@ -1,0 +1,522 @@
+{
+  "seconds": 240.021,
+  "requests": 57600,
+  "reads": {
+    "n": 46080,
+    "failed": 0,
+    "attempt_errors": {
+      "stale": 278,
+      "TimeoutError": 3,
+      "RemoteDisconnected": 2
+    },
+    "max_gap_ms": 33.62,
+    "ms": {
+      "50": 1.723,
+      "95": 2.066,
+      "99": 2.705,
+      "100": 285.235
+    }
+  },
+  "writes": {
+    "n": 11520,
+    "failed": 0,
+    "attempt_errors": {},
+    "max_gap_ms": 44.52,
+    "ms": {
+      "50": 4.819,
+      "95": 5.69,
+      "99": 6.738,
+      "100": 28.989
+    }
+  },
+  "replayed": 0,
+  "committed_before_replay": 0,
+  "lost": 0,
+  "audit": [
+    11520,
+    0
+  ],
+  "samples": [
+    [
+      {
+        "rps": 127.89,
+        "ram_kb": 2514356,
+        "extra": true,
+        "served": 78
+      },
+      {
+        "rps": 47.96,
+        "ram_kb": 2568688,
+        "extra": true,
+        "served": 42
+      },
+      {
+        "rps": 47.97,
+        "ram_kb": 2567160,
+        "extra": true,
+        "served": 41
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2491080,
+        "extra": true,
+        "served": 438
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2560920,
+        "extra": true,
+        "served": 353
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2559972,
+        "extra": true,
+        "served": 352
+      }
+    ],
+    [
+      {
+        "rps": 63.94,
+        "ram_kb": 2490632,
+        "extra": true,
+        "served": 759
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2557372,
+        "extra": true,
+        "served": 673
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2578932,
+        "extra": true,
+        "served": 672
+      }
+    ],
+    [
+      {
+        "rps": 63.95,
+        "ram_kb": 2493484,
+        "extra": true,
+        "served": 1079
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2553676,
+        "extra": true,
+        "served": 994
+      },
+      {
+        "rps": 63.9,
+        "ram_kb": 2575616,
+        "extra": true,
+        "served": 992
+      }
+    ],
+    [
+      {
+        "rps": 63.94,
+        "ram_kb": 2485376,
+        "extra": true,
+        "served": 1399
+      },
+      {
+        "rps": 63.93,
+        "ram_kb": 2555644,
+        "extra": true,
+        "served": 1314
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2570152,
+        "extra": true,
+        "served": 1313
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2492348,
+        "extra": true,
+        "served": 1720
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2562772,
+        "extra": true,
+        "served": 1635
+      },
+      {
+        "rps": 63.92,
+        "ram_kb": 2568352,
+        "extra": true,
+        "served": 1633
+      }
+    ],
+    [
+      {
+        "rps": 63.92,
+        "ram_kb": 2492404,
+        "extra": true,
+        "served": 2040
+      },
+      {
+        "rps": 63.91,
+        "ram_kb": 2554572,
+        "extra": true,
+        "served": 1955
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2558676,
+        "extra": true,
+        "served": 1953
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2486372,
+        "extra": true,
+        "served": 2360
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2554208,
+        "extra": true,
+        "served": 2275
+      },
+      {
+        "rps": 64.95,
+        "ram_kb": 2505180,
+        "extra": true,
+        "served": 2274
+      }
+    ],
+    [
+      {
+        "rps": 63.94,
+        "ram_kb": 2484444,
+        "extra": true,
+        "served": 2681
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2550248,
+        "extra": true,
+        "served": 2595
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2552188,
+        "extra": true,
+        "served": 2594
+      }
+    ],
+    [
+      {
+        "rps": 63.95,
+        "ram_kb": 2483208,
+        "extra": true,
+        "served": 3001
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2549908,
+        "extra": true,
+        "served": 2916
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2556828,
+        "extra": true,
+        "served": 2914
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2484812,
+        "extra": true,
+        "served": 3321
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2546784,
+        "extra": true,
+        "served": 3236
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2553136,
+        "extra": true,
+        "served": 3235
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2487792,
+        "extra": true,
+        "served": 3642
+      },
+      {
+        "rps": 63.93,
+        "ram_kb": 2547032,
+        "extra": true,
+        "served": 3556
+      },
+      {
+        "rps": 63.92,
+        "ram_kb": 2558676,
+        "extra": true,
+        "served": 3555
+      }
+    ],
+    [
+      {
+        "rps": 63.94,
+        "ram_kb": 2479792,
+        "extra": true,
+        "served": 3962
+      },
+      {
+        "rps": 63.93,
+        "ram_kb": 2548360,
+        "extra": true,
+        "served": 3877
+      },
+      {
+        "rps": 64.93,
+        "ram_kb": 2556032,
+        "extra": true,
+        "served": 3875
+      }
+    ],
+    [
+      {
+        "rps": 63.92,
+        "ram_kb": 2477364,
+        "extra": true,
+        "served": 4282
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2547620,
+        "extra": true,
+        "served": 4197
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2552088,
+        "extra": true,
+        "served": 4195
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2482616,
+        "extra": true,
+        "served": 4602
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2548552,
+        "extra": true,
+        "served": 4517
+      },
+      {
+        "rps": 63.91,
+        "ram_kb": 2548652,
+        "extra": true,
+        "served": 4516
+      }
+    ],
+    [
+      {
+        "rps": 63.94,
+        "ram_kb": 2472948,
+        "extra": true,
+        "served": 4922
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2537540,
+        "extra": true,
+        "served": 4837
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2545844,
+        "extra": true,
+        "served": 4836
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2482072,
+        "extra": true,
+        "served": 5243
+      },
+      {
+        "rps": 63.93,
+        "ram_kb": 2541076,
+        "extra": true,
+        "served": 5158
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2554612,
+        "extra": true,
+        "served": 5157
+      }
+    ],
+    [
+      {
+        "rps": 63.94,
+        "ram_kb": 2479912,
+        "extra": true,
+        "served": 5563
+      },
+      {
+        "rps": 63.93,
+        "ram_kb": 2544584,
+        "extra": true,
+        "served": 5478
+      },
+      {
+        "rps": 63.92,
+        "ram_kb": 2561196,
+        "extra": true,
+        "served": 5477
+      }
+    ],
+    [
+      {
+        "rps": 65.95,
+        "ram_kb": 2482156,
+        "extra": true,
+        "served": 5884
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2540484,
+        "extra": true,
+        "served": 5863
+      },
+      {
+        "rps": 63.95,
+        "ram_kb": 2556676,
+        "extra": true,
+        "served": 5732
+      }
+    ],
+    [
+      {
+        "rps": 63.91,
+        "ram_kb": 2480668,
+        "extra": true,
+        "served": 6204
+      },
+      {
+        "rps": 64.9,
+        "ram_kb": 2541268,
+        "extra": true,
+        "served": 6183
+      },
+      {
+        "rps": 63.86,
+        "ram_kb": 2557668,
+        "extra": true,
+        "served": 6053
+      }
+    ],
+    [
+      {
+        "rps": 63.9,
+        "ram_kb": 2484812,
+        "extra": true,
+        "served": 6524
+      },
+      {
+        "rps": 63.93,
+        "ram_kb": 2538752,
+        "extra": true,
+        "served": 6504
+      },
+      {
+        "rps": 63.9,
+        "ram_kb": 2554736,
+        "extra": true,
+        "served": 6373
+      }
+    ],
+    [
+      {
+        "rps": 63.91,
+        "ram_kb": 2479764,
+        "extra": true,
+        "served": 6844
+      },
+      {
+        "rps": 63.91,
+        "ram_kb": 2538920,
+        "extra": true,
+        "served": 6824
+      },
+      {
+        "rps": 63.94,
+        "ram_kb": 2561020,
+        "extra": true,
+        "served": 6694
+      }
+    ],
+    [
+      {
+        "rps": 63.92,
+        "ram_kb": 2481940,
+        "extra": true,
+        "served": 7165
+      },
+      {
+        "rps": 63.88,
+        "ram_kb": 2537192,
+        "extra": true,
+        "served": 7144
+      },
+      {
+        "rps": 63.92,
+        "ram_kb": 2553188,
+        "extra": true,
+        "served": 7014
+      }
+    ],
+    [
+      {
+        "rps": 63.93,
+        "ram_kb": 2483256,
+        "extra": true,
+        "served": 7485
+      },
+      {
+        "rps": 63.92,
+        "ram_kb": 2540972,
+        "extra": true,
+        "served": 7465
+      },
+      {
+        "rps": 63.88,
+        "ram_kb": 2553788,
+        "extra": true,
+        "served": 7334
+      }
+    ]
+  ],
+  "rate": 240
+}

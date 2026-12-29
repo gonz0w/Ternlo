@@ -1,0 +1,66 @@
+defmodule Ternlo.CLI do
+  @moduledoc false
+  def check(path), do: elem(checked_plan(path), 0)
+
+  def build_plan(path, queries \\ nil, opts \\ []) do
+    {entries, plan} = checked_plan(path, queries)
+    {Ternlo.Project.compile(entries, :build, opts) |> unwrap(), plan}
+  end
+
+  defp checked_plan(path, queries \\ nil) do
+    if Ternlo.Ecosystem.active?(path) do
+      plan = Ternlo.Ecosystem.verify(path)
+      {plan.entries, plan}
+    else
+      standalone(path, queries)
+    end
+  end
+
+  defp standalone(path, queries) do
+    web = File.regular?(Path.join(path, "web.json"))
+    queries = queries || if(web, do: Ternlo.SQL.load(path)["queries"], else: %{})
+    plan = if File.exists?(Path.join(path, "project.toml")), do: Ternlo.Packages.verify(path)
+
+    if web and not is_nil(plan),
+      do: Mix.raise("S9002 web releases do not yet support package workers")
+
+    path = if web || plan, do: Path.join(path, "src"), else: path
+    files = if File.dir?(path), do: Path.wildcard(Path.join(path, "**/*.ternlo")), else: [path]
+    if files == [], do: Mix.raise("no .ternlo files in #{path}")
+    entries = Ternlo.Project.check(Map.new(files, &{&1, source(&1)}), queries) |> unwrap()
+
+    if Enum.any?(
+         entries,
+         &String.starts_with?(Ternlo.Checker.Imports.name(&1.checked.tree), "pkg.")
+       ),
+       do: Mix.raise("K6001 isolated package in host sources")
+
+    {entries, plan}
+  end
+
+  def compile(path, mode \\ :build), do: check(path) |> Ternlo.Project.compile(mode) |> unwrap()
+  defp unwrap({:ok, result}), do: result
+
+  defp unwrap({:error, path, ds}) do
+    errors(ds, path)
+    Mix.raise("Ternlo compilation failed")
+  end
+
+  def source(path) do
+    read =
+      File.open(path, [:read, :binary], fn file ->
+        IO.binread(file, Ternlo.Lexer.max_bytes() + 1)
+      end)
+
+    case read do
+      {:ok, :eof} -> ""
+      {:ok, data} when is_binary(data) -> data
+      {:ok, {:error, reason}} -> Mix.raise("#{path} #{:file.format_error(reason)}")
+      {:error, reason} -> Mix.raise("#{path} #{:file.format_error(reason)}")
+    end
+  end
+
+  def errors(errors, path) do
+    Enum.each(errors, &Mix.shell().error(Ternlo.Diagnostic.render(&1, path)))
+  end
+end

@@ -1,0 +1,3 @@
+module bad
+fn f() { 0 }
+import foo

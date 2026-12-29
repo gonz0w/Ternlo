@@ -1,0 +1,18 @@
+module std.journal
+import std.list
+
+/// Fold a contiguous suffix after a snapshot. Reject a gap, duplicate or missing tail.
+pub pure fn replay<S, E>(snapshot: (Int, S), events: List<(Int, E)>, expected: Int, apply_event: pure fn(S, E) -> S) -> Option<S> {
+    let (base, initial) = snapshot
+    let result = list.fold(events, (base, initial, base >= 0), (cursor, event) => {
+        let (version, state, valid) = cursor
+        let (next_version, payload) = event
+        if valid && next_version == version + 1 {
+            (next_version, apply_event(state, payload), true)
+        } else {
+            (version, state, false)
+        }
+    })
+    let (last, value, ok) = result
+    if ok && last == expected { Some(value) } else { None }
+}

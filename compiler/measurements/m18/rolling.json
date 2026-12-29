@@ -1,0 +1,128 @@
+{
+  "schema": "wh18_02d9ef8341b1",
+  "commands": [
+    {
+      "key": 1,
+      "worker": 1,
+      "result": 90,
+      "phase": "done"
+    },
+    {
+      "key": 2,
+      "worker": 1,
+      "result": 85,
+      "phase": "done"
+    },
+    {
+      "key": 3,
+      "worker": 1,
+      "result": 80,
+      "phase": "done"
+    },
+    {
+      "key": 4,
+      "worker": 1,
+      "result": 75,
+      "phase": "done"
+    },
+    {
+      "key": 5,
+      "worker": 2,
+      "result": 70,
+      "phase": "done"
+    },
+    {
+      "key": 6,
+      "worker": 2,
+      "result": 110,
+      "phase": "done"
+    },
+    {
+      "key": 7,
+      "worker": 2,
+      "result": 60,
+      "phase": "compensated"
+    },
+    {
+      "key": 8,
+      "worker": 1,
+      "result": 57,
+      "phase": "done"
+    },
+    {
+      "key": 9,
+      "worker": 2,
+      "result": 106,
+      "phase": "done"
+    },
+    {
+      "key": 10,
+      "worker": 3,
+      "result": 98,
+      "phase": "done"
+    }
+  ],
+  "composite_peers": 3,
+  "before": {
+    "owner": 1,
+    "tail": 1,
+    "available": 75,
+    "held": 0,
+    "snapshot": 3
+  },
+  "staged": {
+    "version": 4,
+    "balance": 70,
+    "key": 5
+  },
+  "relocated": {
+    "owner": 2,
+    "tail": 2,
+    "available": 70,
+    "held": 0,
+    "snapshot": 3
+  },
+  "rejoined": {
+    "owner": 1,
+    "tail": 0,
+    "available": 60,
+    "held": 0,
+    "snapshot": 9
+  },
+  "final": [
+    {
+      "owner": 1,
+      "tail": 1,
+      "available": 57,
+      "held": 0,
+      "snapshot": 9
+    },
+    {
+      "owner": 2,
+      "tail": 2,
+      "available": 106,
+      "held": 0,
+      "snapshot": 0
+    },
+    {
+      "owner": 3,
+      "tail": 1,
+      "available": 98,
+      "held": 0,
+      "snapshot": 0
+    }
+  ],
+  "recovered": [
+    "1|57|0|9|1",
+    "2|106|0|0|2",
+    "3|98|0|0|1"
+  ],
+  "replicas": 3,
+  "events": "13|-39|10",
+  "receipts": 10,
+  "formats": [
+    "1|11",
+    "2|2"
+  ],
+  "teardown": true
+}

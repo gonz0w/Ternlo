@@ -1,0 +1,15 @@
+module demo.probe
+
+pub fn hold(source: ReadFile, wait: fn() -> Unit) -> Unit ! CallError {
+    using outer = source.open_read()? {
+        using inner = source.open_read()? {
+            wait()
+        }
+    }
+}
+
+pub fn fault(source: ReadFile, divisor: Int) -> Int ! CallError {
+    using file = source.open_read()? {
+        1 / divisor
+    }
+}

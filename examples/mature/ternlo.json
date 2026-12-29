@@ -1,0 +1,28 @@
+{
+  "name": "sensor_api",
+  "version": "1.3.0",
+  "dependencies": {
+    "sensor_validation": "~> 1.2",
+    "sensor_client": "^2.0.0",
+    "sensor_middleware": "1.0.1"
+  },
+  "capabilities": [
+    "cluster",
+    "supervisor",
+    "database",
+    "http"
+  ],
+  "workspace": [
+    "sensor_client",
+    "sensor_validation",
+    "sensor_middleware"
+  ],
+  "allow": {
+    "sensor_client": [
+      "http"
+    ],
+    "sensor_middleware": [
+      "database"
+    ]
+  }
+}

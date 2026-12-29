@@ -1,0 +1,60 @@
+{
+  "seconds": 30.006,
+  "requests": 62411,
+  "reads": {
+    "n": 49928,
+    "failed": 0,
+    "attempt_errors": {
+      "503": 12,
+      "TimeoutError": 11,
+      "stale": 2,
+      "ConnectionResetError": 2
+    },
+    "max_gap_ms": 10.25,
+    "ms": {
+      "50": 2.585,
+      "95": 3.911,
+      "99": 4.876,
+      "100": 564.632
+    }
+  },
+  "writes": {
+    "n": 12483,
+    "failed": 1,
+    "attempt_errors": {
+      "OSError": 1
+    },
+    "max_gap_ms": 19.28,
+    "ms": {
+      "50": 8.033,
+      "95": 10.62,
+      "99": 12.446,
+      "100": 31.954
+    }
+  },
+  "successful_per_second": 2079.93,
+  "actors": [
+    {
+      "remote": 0,
+      "received": 0,
+      "local": 4161
+    },
+    {
+      "remote": 0,
+      "received": 0,
+      "local": 4160
+    },
+    {
+      "remote": 0,
+      "received": 0,
+      "local": 4161
+    }
+  ],
+  "replayed": 1,
+  "committed_before_replay": 0,
+  "lost": 0,
+  "audit": [
+    12483,
+    0
+  ]
+}

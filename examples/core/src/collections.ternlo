@@ -1,0 +1,96 @@
+module core.collections
+
+import std.assert
+import std.map
+import std.set
+import std.vector
+import std.text
+import std.list
+
+pub pure fn total(xs: List<Int>, acc: Int = 0) -> Int {
+    match xs {
+        [] => acc,
+        [head, ..tail] => total(tail, acc: acc + head),
+    }
+}
+
+pub pure fn classify(pair: (Bool, Option<Int>)) -> Int {
+    match pair {
+        (false, _) => 0,
+        (true, None) => -1,
+        (true, Some(n)) => n,
+    }
+}
+
+@test
+fn persistence() {
+    let routes = map { "https": 443, "http": 80 }
+    let changed = routes |> map.put("https", 8443)
+    assert.equal(map.get(routes, "https"), Some(443))
+    assert.equal(map.get(changed, "https"), Some(8443))
+    assert.equal(map.remove(changed, "https"), map { "http": 80 })
+    let lookup: Map<(Int, Int), Option<Int>> = map {}
+    let m = map.put(lookup, (1, 7), None)
+    assert.equal(map.get(m, (1, 7)), Some(None))
+    assert.equal(map.get(m, (1, 8)), None)
+    let a = set { 1, 2, 2 }
+    let b = set { 2, 3 }
+    assert.equal(set.size(a), 2)
+    assert.equal(set.union(a, b), set { 3, 2, 1 })
+    assert.equal(set.intersection(a, b), set { 2 })
+    assert.equal(set.difference(a, b), set { 1 })
+}
+
+@test
+fn sequences() {
+    let xs = [1, ..[2, 3]]
+    let v = vector.from_list(xs)
+    assert.equal([for n in v => n * 2], [2, 4, 6])
+    for n in v {
+        assert.equal(vector.get(v, n - 1), Some(n))
+    }
+    assert.equal(vector.get(v, 0), Some(1))
+    assert.equal(vector.get(v, -1), None)
+    assert.equal(vector.get(v, 3), None)
+    assert.equal(total(vector.to_list(v)), 6)
+    assert.equal(classify((true, Some(42))), 42)
+    assert.equal(text.grapheme_count("🇨🇦"), 1)
+    assert.equal(text.scalar_count("🇨🇦"), 2)
+    assert.equal(text.byte_length("🇨🇦"), 8)
+}
+
+@test
+fn control() {
+    for n in [1, 2, 3, 4] {
+        if n == 1 { continue }
+        if n == 3 { break }
+        assert.equal(n, 2)
+    }
+}
+
+pure fn band(n: Int) -> String {
+    match n {
+        -50..=-1 => "cold",
+        0..=29 => "normal",
+        _ => "other",
+    }
+}
+
+pure fn convert(n: Int) -> Result<Int, String> {
+    if n < 0 { Err("negative") } else { Ok(100 / n) }
+}
+
+@test
+fn traversal() {
+    assert.equal(band(-1), "cold")
+    assert.equal(band(29), "normal")
+    assert.equal(band(30), "other")
+    match list.traverse([10, -1, 0], convert) {
+        Ok(_) => assert.fail("expected failure"),
+        Err(reason) => assert.equal(reason, "negative"),
+    }
+    match list.traverse([10, 5], convert) {
+        Ok(xs) => assert.equal(xs, [10, 20]),
+        Err(_) => assert.fail("unexpected failure"),
+    }
+}

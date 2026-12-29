@@ -1,0 +1,21 @@
+module sensors.wire
+
+pub type Reading {
+    sequence: Int,
+    tenths: Int,
+}
+
+pub type FrameError {
+    UnsupportedVersion,
+    Malformed,
+}
+
+pub pure fn decode(packet: Bytes) -> Reading ! FrameError {
+    let result = match packet {
+        <<1:u8, seq:u32be, temp:i16be>> =>
+            Ok(Reading(sequence: seq, tenths: temp)),
+        <<v:u8, .._>> if v != 1 => Err(UnsupportedVersion),
+        _ => Err(Malformed),
+    }
+    result?
+}

@@ -1,0 +1,23 @@
+{
+  "requests": 780,
+  "seconds": 25.97,
+  "success_per_second": 2.31,
+  "failed": 720,
+  "statuses": {
+    "201": 12,
+    "200": 48,
+    "503": 20,
+    "ConnectionRefusedError61": 5,
+    "SSLEOFError8": 686,
+    "504": 9
+  },
+  "latency_ms": {
+    "50": 3.269,
+    "95": 12.753,
+    "99": 18.298
+  },
+  "killed": 2,
+  "old_primary": 2,
+  "rate": 30,
+  "old_boot": "fd9d7993-ad52-45d1-be2a-ac401be6fdc7"
+}

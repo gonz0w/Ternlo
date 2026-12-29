@@ -1,0 +1,32 @@
+{
+  "requests": 33885,
+  "seconds": 30.006,
+  "success_per_second": 1129.07,
+  "failed": 6,
+  "statuses": {
+    "200": 27104,
+    "201": 6775,
+    "OSError": 1,
+    "ConnectionResetError": 4,
+    "503": 1
+  },
+  "latency_ms": {
+    "50": 6.334,
+    "95": 13.425,
+    "99": 15.859
+  },
+  "hosts": 1,
+  "clients": 8,
+  "primary": 2,
+  "actors": [
+    {
+      "local": 6775,
+      "remote": 0,
+      "received": 0
+    }
+  ],
+  "audit": [
+    6775,
+    0
+  ]
+}

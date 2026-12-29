@@ -1,0 +1,1 @@
+{"trace": "1dc18d3f816fd4f5d82e8bc70991a75f", "actor_node": 2, "partition_ms": 237.02, "healed_ms": 195.71, "minority": 503, "majority": 201, "replay": 204, "conflict": 409, "rolling_reads": 1112}

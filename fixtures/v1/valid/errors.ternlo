@@ -1,0 +1,6 @@
+module samples.errors
+pub fn read(raw: Bytes) -> Int ! Error {
+    let n: Int = (raw |> decode())?
+    save(n, retry: false)?
+    n
+}

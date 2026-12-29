@@ -1,0 +1,26 @@
+module examples.layout
+
+/// Physical lines need not end expressions.
+@derive(Equal)
+pub type Pair {
+    first: Int,
+    second: Int,
+}
+
+const BASE: Int = 1_024
+
+pub pure fn value(x: Int, extra: Int = BASE) -> Int {
+    let sum = x +
+        extra * 2
+    if sum >= 5 && x != 0 {
+        sum
+    } else {
+        -1
+    }
+}
+
+fn transform(data) {
+    data
+        |> list.filter(x => x.active)
+        |> list.map(.id)
+}

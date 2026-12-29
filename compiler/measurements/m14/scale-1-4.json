@@ -1,0 +1,32 @@
+{
+  "requests": 29772,
+  "seconds": 30.004,
+  "success_per_second": 992.23,
+  "failed": 1,
+  "statuses": {
+    "200": 23817,
+    "201": 5954,
+    "OSError22": 1
+  },
+  "latency_ms": {
+    "50": 3.615,
+    "95": 7.383,
+    "99": 8.691
+  },
+  "hosts": 1,
+  "clients": 4,
+  "primary": 2,
+  "actors": [
+    {
+      "local": 5954,
+      "remote": 0,
+      "received": 0
+    }
+  ],
+  "audit": [
+    5954,
+    0
+  ],
+  "lost_acknowledged": 0,
+  "failed_writes": 1
+}

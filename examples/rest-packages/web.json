@@ -1,0 +1,1 @@
+{"pool_size":4,"workers":12,"request_ms":3000,"max_body":4096,"scope_parameter":"sensor"}

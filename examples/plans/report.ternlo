@@ -1,0 +1,24 @@
+module reports
+import std.query
+import std.simulation as sim
+import std.sequence
+import std.assert
+
+pub pure fn plan() -> Json {
+    query.select("events", ["sequence", "label"], "sequence")
+    |> query.bind("alert")
+    |> query.limit(16)
+    |> query.plan()
+}
+
+pure fn subtract(n: Int, units: Int) -> Int { n - units }
+
+@test
+fn faults() {
+    let orders = [2, 3, 4]
+    assert.equal(sim.replay(orders, 100, subtract, drop_at: 2), 94)
+    assert.equal(sim.replay(orders, 100, subtract, repeat_at: 2), 88)
+    assert.equal(sim.replay(orders, 100, subtract, restart_at: 2), 93)
+    assert.equal(sequence.count(orders, x => x > 2), 2)
+    assert.equal(sequence.partition(orders, x => x > 2), ([3, 4], [2]))
+}

@@ -1,0 +1,7 @@
+module samples.text
+
+fn data() {
+    let route = r"/sensors/{id}"
+    let label = "Ternlo 🇨🇦\n"
+    (route, label, bytes [1, 0, 42])
+}

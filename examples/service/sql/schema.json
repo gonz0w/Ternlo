@@ -1,0 +1,1 @@
+{"table":"public.readings","columns":[["tenant_id","bigint",false],["sensor_id","bigint",false],["sequence","bigint",false],["tenths","smallint",false]],"key":["tenant_id","sensor_id","sequence"],"sequence":[0,4294967295]}

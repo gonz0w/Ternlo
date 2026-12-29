@@ -1,0 +1,14 @@
+module std.sequence
+import std.list
+
+pub pure fn count<T>(xs: List<T>, predicate: pure fn(T) -> Bool) -> Int {
+    list.fold(xs, 0, (n, item) => if predicate(item) { n + 1 } else { n })
+}
+
+pub pure fn partition<T>(xs: List<T>, predicate: pure fn(T) -> Bool) -> (List<T>, List<T>) {
+    let initial: (List<T>, List<T>) = ([], [])
+    list.fold(list.reverse(xs), initial, (pair, item) => {
+        let (yes, no) = pair
+        if predicate(item) { ([item, ..yes], no) } else { (yes, [item, ..no]) }
+    })
+}
