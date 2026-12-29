@@ -1,1 +1,1 @@
-ExUnit.start(exclude: [:linux_worker])
+ExUnit.start(exclude: [:linux_worker, :mailbox_pg])

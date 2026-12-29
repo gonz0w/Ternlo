@@ -1,0 +1,57 @@
+module warehouse.delivery
+import std.mailbox as mail
+
+/// Translate a locked database row into the checked delivery protocol.
+pub pure fn receipt(phase: String, attempt: Int, ready: Int) -> Option<mail.Receipt> {
+    match phase {
+        "pending" if attempt == 0 => Some(mail.Pending(ready)),
+        "leased" if attempt > 0 => Some(mail.Leased(attempt, ready)),
+        "acknowledged" if attempt > 0 => Some(mail.Acknowledged(attempt)),
+        "cancelled" if attempt == 0 => Some(mail.Cancelled),
+        _ => None,
+    }
+}
+
+pub pure fn claim(current: mail.Receipt, now: Int, lease: Int) -> Option<mail.Receipt> {
+    mail.claim(current, now, lease)
+}
+
+pub pure fn ack(current: mail.Receipt, attempt: Int, now: Int) -> Option<mail.Receipt> {
+    mail.ack(current, attempt, now)
+}
+
+pub pure fn cancel(current: mail.Receipt) -> Option<mail.Receipt> {
+    mail.cancel(current)
+}
+
+/// A disposable consumer proposes a stock change keyed by the original message.
+/// Only the trusted host can commit the proposal and acknowledge the receipt.
+pub actor Consumer {
+    state seen: Int = 0
+    ask Deliver(id: Int, payload: String) -> Option<(Int, Int)> {
+        let proposal = match payload {
+            "reserve" => Some((id, -1)),
+            "release" => Some((id, 1)),
+            _ => None,
+        }
+        reply(proposal, seen + 1)
+    }
+}
+
+pub supervisor Workers {
+    strategy: OneForOne
+    max_restarts: 3
+    within: 10s
+    capacity: 16
+    shutdown: 1s
+    child consumer: Consumer = Consumer()
+}
+
+pub fn boot(grant: SupervisorGrant) -> Workers ! CallError {
+    grant.start(Workers())?
+}
+
+pub fn deliver(tree: Workers, id: Int, payload: String, deadline: Deadline) -> Option<(Int, Int)> ! CallError {
+    let worker = tree.resolve(consumer)?
+    worker.ask(Deliver(id, payload), deadline)?
+}

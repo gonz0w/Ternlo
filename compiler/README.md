@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [durable mailboxes](../examples/mailbox/README.md) for lease recovery and scheduled delivery with PostgreSQL.
+
 See [persistent actors](../design/m19-persistent.md) for generated recovery adapters and OTP host integration.
 
 See [typed journal events](../design/m19-events.md) for the M19 JSON envelope and warehouse migration tests on BEAM.
