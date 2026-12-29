@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [persistent actors](../design/m19-persistent.md) for generated recovery adapters and OTP host integration.
+
 See [typed journal events](../design/m19-events.md) for the M19 JSON envelope and warehouse migration tests on BEAM.
 
 Phase 2, milestone M19. This dependency-free Mix project compiles a UTF-8 source file or a directory of Ternlo modules into standalone BEAM files. The compiler never loads the generated module.

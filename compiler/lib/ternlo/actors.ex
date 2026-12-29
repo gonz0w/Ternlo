@@ -6,6 +6,13 @@ defmodule Ternlo.Actors do
   def expand(tree) do
     items =
       Enum.flat_map(tree.fields.items, fn
+        %{kind: :persistent, fields: a} = item ->
+          state = parameter(a.state, a.type)
+          event = parameter(a.event, a.payload)
+          init = callback(item, a.name, "init", [], a.type, a.initial)
+          reduce = callback(item, a.name, "apply", [state, event], a.type, a.body)
+          [item, init, reduce | adapters(item, tree.fields.imported)]
+
         %{kind: :actor, fields: a} = item ->
           state = %{item | kind: :parameter, fields: %{name: a.state, type: a.type, default: nil}}
           init = callback(item, a.name, "init", [], a.type, a.initial)
@@ -26,6 +33,78 @@ defmodule Ternlo.Actors do
       end)
 
     put_in(tree.fields.items, Enum.map(items, &normalize/1))
+  end
+
+  defp parameter(token, type) do
+    %Node{
+      kind: :parameter,
+      start: token.start,
+      stop: token.stop,
+      fields: %{name: token, type: type, default: nil}
+    }
+  end
+
+  defp type(token, name, args) do
+    %Node{
+      kind: :type,
+      start: token.start,
+      stop: token.stop,
+      fields: %{name: %{token | text: name}, path: [], args: args}
+    }
+  end
+
+  # Anchor generated bindings at distinct declaration tokens. The IR uses
+  # source offsets as local variable identities, including in generated code.
+  defp adapters(%{fields: a} = item, imported) do
+    every = Ternlo.Literal.value(a.interval)
+
+    unless every in 1..1_000_000,
+      do: fail(a.interval, "E5006", "snapshot interval must be 1..1000000")
+
+    int = type(a.name, "Int", [])
+    pair = fn value -> type(a.name, "#tuple", [int, value]) end
+    checkpoint = type(a.name, "Option", [pair.(a.type)])
+    events = type(a.name, "List", [pair.(a.payload)])
+
+    for {op, token, spec, result} <- [
+          {:recover, a.name, [{"base", checkpoint}, {"events", events}, {"head", int}],
+           type(a.name, "Option", [a.type])},
+          {:snapshot, a.interval, [{"version", int}, {"value", a.type}], checkpoint}
+        ] do
+      params =
+        Enum.zip_with(spec, [a.state, a.event, a.interval], fn {name, t}, at ->
+          parameter(%{at | text: name, kind: :name}, t)
+        end)
+
+      args =
+        Enum.map(params, fn p -> %{p | kind: :reference, fields: %{token: p.fields.name}} end)
+
+      body = %Node{
+        kind: :runtime,
+        start: token.start,
+        stop: token.stop,
+        fields: %{
+          op: op,
+          key: {a.name.text, every},
+          args: args,
+          signature: {Enum.map(params, & &1.fields.type), result}
+        }
+      }
+
+      adapter = callback(item, a.name, Atom.to_string(op), params, result, body)
+      name = Macro.underscore(a.name.text) <> "_" <> Atom.to_string(op)
+      if MapSet.member?(imported, name), do: Symbols.duplicate(%{token | text: name})
+
+      %{
+        adapter
+        | fields: %{
+            adapter.fields
+            | name: %{token | text: name, kind: :name},
+              public: a.public,
+              callback: false
+          }
+      }
+    end
   end
 
   defp callback(node, actor, label, params, type, body) do
@@ -154,6 +233,11 @@ defmodule Ternlo.Actors do
   defp descend(n), do: %{n | fields: Map.new(n.fields, fn {k, v} -> {k, normalize(v)} end)}
 
   def register(table, items, module) do
+    for %{kind: :persistent, fields: a} <- items, a.initial != nil do
+      checked_type(a.type, table)
+      checked_type(a.payload, table)
+    end
+
     actors =
       for %{kind: :actor, fields: a} <- items, into: %{} do
         if a.type, do: check_data(Symbols.type(table, a.type), a.type, table, MapSet.new())

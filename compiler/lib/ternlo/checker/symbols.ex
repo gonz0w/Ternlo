@@ -150,6 +150,9 @@ defmodule Ternlo.Checker.Symbols do
         :constant ->
           [f.type]
 
+        :persistent ->
+          [f.type, f.payload]
+
         :actor ->
           Enum.flat_map(f.handlers, fn h ->
             [h.fields.output | Enum.map(h.fields.params, & &1.fields.type)]
@@ -185,7 +188,7 @@ defmodule Ternlo.Checker.Symbols do
     name = f.name.text
 
     case item.kind do
-      k when k in [:actor, :supervisor, :interface, :opaque] ->
+      k when k in [:persistent, :actor, :supervisor, :interface, :opaque] ->
         table
 
       :record ->
@@ -379,6 +382,9 @@ defmodule Ternlo.Checker.Symbols do
         {MapSet.put(done, name), [item | acc]}
     end
   end
+
+  # The compiler binds all adapter operands locally. None refer to globals.
+  defp references(%{kind: :runtime, fields: %{op: op}}) when op in [:recover, :snapshot], do: []
 
   defp references(%{kind: :reference, fields: f}), do: [f.token.text]
   defp references(%{fields: fields}), do: Enum.flat_map(Map.values(fields), &references/1)

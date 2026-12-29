@@ -10,7 +10,7 @@ defmodule Mix.Tasks.Ternlo.Check do
       count =
         Enum.count(items, &(&1.kind == :function and not Map.get(&1.fields, :callback, false)))
 
-      actors = Enum.count(items, &(&1.kind == :actor))
+      actors = Enum.count(items, &(&1.kind in [:actor, :persistent]))
       trees = Enum.count(items, &(&1.kind == :supervisor))
 
       Mix.shell().info(

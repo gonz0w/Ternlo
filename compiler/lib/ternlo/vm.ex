@@ -44,6 +44,7 @@ defmodule Ternlo.VM do
     end
   end
 
+  def persistent_files, do: beams([:ternlo_persistent])
   def runtime_files, do: beams([:ternlo_rt, :ternlo_resource, :ternlo_worker])
 
   def web_files,
@@ -62,6 +63,7 @@ defmodule Ternlo.VM do
   def copy_runtime(dir) do
     for {name, bytes} <-
           runtime_files()
+          |> Map.merge(persistent_files())
           |> Map.merge(cluster_files())
           |> Map.merge(parallel_files())
           |> Map.merge(decimal_files())

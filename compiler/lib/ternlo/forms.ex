@@ -24,12 +24,40 @@ defmodule Ternlo.Forms do
     exports =
       for f <- ir.functions, f.public or f.callback, do: {symbol(f.name), length(f.params)}
 
+    starts =
+      for %{name: name, persistent: policy} <- ir.public_types do
+        entry = symbol("$" <> name <> "$start_link")
+        params = Enum.map(1..3, &var(1, &1))
+
+        body =
+          library(
+            1,
+            :ternlo_persistent,
+            :start_link,
+            callbacks(1, name, policy.snapshot_every) ++ params
+          )
+
+        {{entry, 3}, {:function, 1, entry, 3, [clause(1, params, body)]}}
+      end
+
+    {extra, adapters} = Enum.unzip(starts)
+
     [
       {:attribute, 1, :file, {String.to_charlist(ir.name <> ".ternlo"), 1}},
       {:attribute, 1, :module, symbol(ir.name)},
       {:attribute, 1, :compile, :no_auto_import},
-      {:attribute, 1, :export, exports}
-      | Enum.map(ir.functions, &function/1)
+      {:attribute, 1, :export, exports ++ extra}
+      | adapters ++ Enum.map(ir.functions, &function/1)
+    ]
+  end
+
+  defp callbacks(l, name, every) do
+    prefix = "$" <> name <> "$"
+
+    [
+      {:fun, l, {:function, symbol(prefix <> "init"), 0}},
+      {:fun, l, {:function, symbol(prefix <> "apply"), 2}},
+      {:integer, l, every}
     ]
   end
 
@@ -272,6 +300,20 @@ defmodule Ternlo.Forms do
 
           {:package_call, _} ->
             library(l, :ternlo_worker, :call, args)
+
+          {:recover, [base, events, head]} ->
+            {name, every} = key
+
+            library(
+              l,
+              :ternlo_persistent,
+              :recover,
+              callbacks(l, name, every) ++ [base, events, head]
+            )
+
+          {:snapshot, [version, state]} ->
+            {_, every} = key
+            library(l, :ternlo_persistent, :snapshot, [{:integer, l, every}, version, state])
 
           {:next, [state]} ->
             {:tuple, l, [atom(l, :next), state]}

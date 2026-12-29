@@ -11,6 +11,7 @@ defmodule Ternlo.Parser do
     "const",
     "import",
     "@",
+    "persistent",
     "actor",
     "supervisor"
   ]
@@ -147,6 +148,9 @@ defmodule Ternlo.Parser do
           x when x in ["fn", "pure", "async"] ->
             function(s)
 
+          "persistent" ->
+            persistent_actor(s)
+
           "actor" ->
             actor(s)
 
@@ -186,6 +190,30 @@ defmodule Ternlo.Parser do
 
       node(item.kind, start, tail, Map.merge(item.fields, %{public: pub, attributes: attrs}))
     end
+  end
+
+  defp persistent_actor(start) do
+    {name, t} = take(expect(step(start), "actor"), :type)
+    {state, t} = take(expect(expect(t, "{"), "state"), :name)
+    {type, t} = type_ref(expect(t, ":"))
+    {initial, t} = expr(expect(t, "="))
+    {_, t} = take(t, :newline)
+    {interval, t} = take(expect(expect(t, "snapshot"), "every"), :int)
+    {_, t} = take(t, :newline)
+    {event, t} = take(expect(expect(t, "apply"), "("), :name)
+    {payload, t} = type_ref(expect(t, ":"))
+    {body, t} = block(expect(t, ")"))
+
+    node(:persistent, start, expect(t, "}"),
+      name: name,
+      state: state,
+      type: type,
+      initial: initial,
+      interval: interval,
+      event: event,
+      payload: payload,
+      body: body
+    )
   end
 
   defp actor(start) do
