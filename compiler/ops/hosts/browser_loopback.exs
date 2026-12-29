@@ -1,7 +1,9 @@
 Code.require_file("browser_contract.exs", __DIR__)
+Code.require_file("feedback.exs", __DIR__)
 
 defmodule Ternlo.BrowserLoopback do
-  @moduledoc "Single-request browser-v1 experiment in a disposable VM."
+  @moduledoc "Single-request browser and synthetic feedback trials in disposable VMs."
+  alias Ternlo.Feedback
   @behaviour :ranch_protocol
   @behaviour :cowboy_stream
   @ip {127, 0, 0, 1}
@@ -10,19 +12,42 @@ defmodule Ternlo.BrowserLoopback do
   def prepare(root, selection) do
     with {:ok, run} <- Ternlo.BrowserContract.load(root, selection),
          {:ok, _} <- Application.ensure_all_started(:cowboy) do
-      {:ok,
-       fn ref, port, observer ->
-         opts = %{
-           socket_opts: [ip: @ip, port: port, send_timeout: @budget, send_timeout_close: true],
-           num_acceptors: 1,
-           num_conns_sups: 1,
-           max_connections: 1,
-           shutdown: 500
-         }
-
-         :ranch.start_listener(ref, :ranch_tcp, opts, __MODULE__, {run, observer})
-       end}
+      {:ok, fn ref, port, observer -> listen(ref, port, run, observer) end}
     end
+  end
+
+  def start_feedback(ref, port, gate, observer, mode) do
+    with board when is_pid(board) <- Feedback.owner(gate),
+         {:ok, _} <- Application.ensure_all_started(:cowboy),
+         {:ok, listener} <- listen(ref, port, {:feedback, gate, mode}, observer) do
+      # A closed gate alone would leave the TCP port accepting connections.
+      # Never replace a lost board with an empty ledger.
+      spawn(fn ->
+        for pid <- [board, gate, listener], do: Process.monitor(pid)
+
+        receive do
+          {:DOWN, _, :process, ^listener, _} -> :ok
+          {:DOWN, _, :process, _, _} -> if Process.alive?(listener), do: stop(ref)
+        end
+      end)
+
+      {:ok, listener}
+    else
+      nil -> {:error, :closed}
+      error -> error
+    end
+  end
+
+  defp listen(ref, port, run, observer) do
+    opts = %{
+      socket_opts: [ip: @ip, port: port, send_timeout: @budget, send_timeout_close: true],
+      num_acceptors: 1,
+      num_conns_sups: 1,
+      max_connections: 1,
+      shutdown: 500
+    }
+
+    :ranch.start_listener(ref, :ranch_tcp, opts, __MODULE__, {run, observer})
   end
 
   def stop(ref), do: :ranch.stop_listener(ref)
@@ -63,6 +88,7 @@ defmodule Ternlo.BrowserLoopback do
 
        try do
          {:ok, socket} = :ranch.handshake(ref)
+         state = admit(state)
          if observer, do: send(observer, {:admitted, self()})
 
          case preflight(socket, state) do
@@ -105,6 +131,15 @@ defmodule Ternlo.BrowserLoopback do
        end
      end)}
   end
+
+  defp admit(%{run: {:feedback, gate, mode}} = state) do
+    case Feedback.reserve(gate, state.serial, state.until, mode) do
+      {:ok, id} -> Map.put(state, :admission, id)
+      {:error, _} -> exit(:normal)
+    end
+  end
+
+  defp admit(state), do: state
 
   # Read bounded lines, then exactly the declared bytes from the same TCP
   # buffer. Replay the entire original message once to Cowboy.
@@ -266,6 +301,13 @@ defmodule Ternlo.BrowserLoopback do
     end
   end
 
+  defp dispatch(1, %{run: {:feedback, gate, _}, admission: id} = state) do
+    case Feedback.dispatch(gate, id, state.request) do
+      :ok -> {[], state}
+      {:error, _} -> finish(:no_reply, state)
+    end
+  end
+
   defp dispatch(id, state) do
     owner = self()
 
@@ -289,6 +331,18 @@ defmodule Ternlo.BrowserLoopback do
   end
 
   @impl :cowboy_stream
+  def info(1, {:feedback, id, result}, %{admission: id} = state) do
+    reply =
+      case result do
+        :saved -> {:ok, 303, [{:Location, "/greeting"}], :Empty}
+        :silent -> :no_reply
+        {:ok, _, _, _} = typed -> typed
+        {code, message} when code >= 400 -> {:ok, code, [], {:Plain, message}}
+      end
+
+    finish(reply, state)
+  end
+
   def info(_, {:done, pid, result}, %{worker: pid} = state), do: finish(result, state)
   def info(_, {:EXIT, pid, _}, %{worker: pid} = state), do: finish({:error, :handler}, state)
   def info(_, _, state), do: {[], state}
@@ -301,6 +355,10 @@ defmodule Ternlo.BrowserLoopback do
     receive do
       {:DOWN, ^monitor, :process, ^pid, _} -> :ok
     end
+  end
+
+  def terminate(_, _, %{admission: id, run: {:feedback, gate, _}}) do
+    Feedback.cancel(gate, id)
   end
 
   def terminate(_, _, _), do: :ok
