@@ -1,0 +1,20 @@
+module std.event
+import std.json
+
+/// Keep schema and wire revision outside the typed application's payload.
+pub pure fn encode(schema: String, version: Int, payload: Json) -> Result<String, ServiceError> {
+    if schema == "" || version < 1 {
+        Err(ServiceError.InvalidRequest)
+    } else {
+        json.encode(JArray([JString(schema), JInt(version), payload]))
+    }
+}
+
+/// Check identity before dispatching to an explicit, pure migration function.
+pub pure fn decode<T>(wire: String, schema: String, read: pure fn(Int, Json) -> Result<T, ServiceError>) -> Result<T, ServiceError> {
+    match json.decode(wire) {
+        Ok(JArray([JString(name), JInt(version), payload])) if name == schema && schema != "" && version > 0 => read(version, payload),
+        Ok(_) => Err(ServiceError.InvalidRequest),
+        Err(reason) => Err(reason),
+    }
+}

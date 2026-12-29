@@ -1,6 +1,8 @@
 # Ternlo bootstrap compiler
 
-Phase 2, milestone M18. This dependency-free Mix project compiles a UTF-8 source file or a directory of Ternlo modules into standalone BEAM files. The compiler never loads the generated module.
+See [typed journal events](../design/m19-events.md) for the M19 JSON envelope and warehouse migration tests on BEAM.
+
+Phase 2, milestone M19. This dependency-free Mix project compiles a UTF-8 source file or a directory of Ternlo modules into standalone BEAM files. The compiler never loads the generated module.
 
 See the [M18 results](M18-RESULTS.md), [durability profile](../design/m18.md) and [warehouse runbook](../examples/durable/README.md) for persistent stock, distributed transfers and recovery.
 

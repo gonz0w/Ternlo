@@ -1,5 +1,7 @@
 module warehouse.audit
 import std.journal
+import std.list
+import warehouse.events as codec
 
 pure fn advance(state: (Int, Int), event: (Int, Int)) -> (Int, Int) {
     let (available, held) = state
@@ -9,4 +11,23 @@ pure fn advance(state: (Int, Int), event: (Int, Int)) -> (Int, Int) {
 
 pub pure fn recover(snapshot: (Int, (Int, Int)), events: List<(Int, (Int, Int))>, expected: Int) -> Option<(Int, Int)> {
     journal.replay(snapshot, events, expected, advance)
+}
+
+/// Validate the entire suffix for this depot before exposing a recovered state.
+pub pure fn recover_encoded(depot: Int, snapshot: (Int, (Int, Int)), wires: List<String>, expected: Int) -> Option<(Int, Int)> {
+    if !codec.valid_depot(depot) {
+        None
+    } else {
+        let rows = list.traverse(wires, (wire) => {
+            match codec.decode(wire) {
+                Ok(e) if e.depot == depot => Ok((e.seq, codec.deltas(e.change))),
+                Ok(_) => Err(ServiceError.InvalidRequest),
+                Err(reason) => Err(reason),
+            }
+        })
+        match rows {
+            Ok(events) => recover(snapshot, events, expected),
+            Err(_) => None,
+        }
+    }
 }
