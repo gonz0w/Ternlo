@@ -61,6 +61,35 @@ defmodule Ternlo.BrowserContract do
              }
          end)
 
+  @feedback_export %{@export | returns: "Result<Decision, ServiceError>"}
+  @feedback_types @types ++
+                    [
+                      %{
+                        name: "Decision",
+                        variants: [
+                          %{name: "Respond", payload: ["BrowserReply"]},
+                          %{name: "SubmitFeedback", payload: ["String"]}
+                        ]
+                      }
+                    ]
+
+  def load_feedback(root, {"browser-feedback-v1", digest}, :synthetic_board) do
+    load_checked(root, digest, {@feedback_export, @feedback_types}, &decision/2)
+  end
+
+  def load_feedback(_, _, _), do: {:error, :contract}
+
+  defp decision("POST", {:ok, {:SubmitFeedback, text}})
+       when is_binary(text) and byte_size(text) <= 480,
+       do: {:submit, text}
+
+  defp decision("POST", {:ok, {:Respond, {:Send, code, _, _}}}) when code < 400,
+    do: {:error, :invalid_response}
+
+  defp decision(method, {:ok, {:Respond, response}}), do: reply(method, {:ok, response})
+  defp decision(method, {:error, _} = error), do: reply(method, error)
+  defp decision(_, _), do: {:error, :invalid_response}
+
   def prepare(root, selection) do
     with {:ok, artifacts} <- checked(root, selection) do
       {:ok, fn request -> call(artifacts, request) end}
@@ -68,14 +97,19 @@ defmodule Ternlo.BrowserContract do
   end
 
   # Once per disposable VM. Verify the entire closed module set before loading.
-  def load(root, selection) do
-    with {:ok, artifacts} <- checked(root, selection),
+  def load(root, {"browser-v1", digest}),
+    do: load_checked(root, digest, {@export, @types}, &reply/2)
+
+  def load(_, _), do: {:error, :contract}
+
+  defp load_checked(root, digest, schema, validate) do
+    with {:ok, artifacts} <- verify(root, digest, schema),
          :ok <-
            :code.atomic_load(
              for a <- artifacts,
                  do: {String.to_existing_atom(a.name), ~c"checked-browser", a.beam}
            ) do
-      {:ok, &dispatch/3}
+      {:ok, &dispatch(&1, &2, &3, validate)}
     else
       _ -> {:error, :contract}
     end
@@ -87,7 +121,7 @@ defmodule Ternlo.BrowserContract do
     "cookie" => :Cookie,
     "origin" => :Origin
   }
-  defp dispatch(request, until, observer) do
+  defp dispatch(request, until, observer, validate) do
     with {:ok, {verb, path, q, fields, body, len, size, headers, serial, _}} <- input(request) do
       selected = for {key, value} <- fields, do: {Map.fetch!(@tags, key), value}
       method = if verb == "GET", do: :Get, else: :Post
@@ -99,7 +133,7 @@ defmodule Ternlo.BrowserContract do
            1, serial, ms}
 
         if observer, do: send(observer, {:dispatch, self()})
-        reply(verb, apply(:"web.app", :handle, [typed, {:deadline, until}]))
+        validate.(verb, apply(:"web.app", :handle, [typed, {:deadline, until}]))
       else
         :no_reply
       end
@@ -109,7 +143,10 @@ defmodule Ternlo.BrowserContract do
   defp option([]), do: :none
   defp option([value]), do: {:some, value}
 
-  defp checked(root, {"browser-v1", digest}) do
+  defp checked(root, {"browser-v1", digest}), do: verify(root, digest, {@export, @types})
+  defp checked(_, _), do: {:error, :contract}
+
+  defp verify(root, digest, schema) do
     plan = Ecosystem.verify(root)
 
     with ^digest <- plan.digest,
@@ -123,14 +160,12 @@ defmodule Ternlo.BrowserContract do
          true <- length(artifacts) == length(plan.entries),
          true <-
            Enum.zip(plan.entries, artifacts)
-           |> Enum.all?(fn {entry, artifact} -> verified?(entry, artifact) end) do
+           |> Enum.all?(fn {entry, artifact} -> verified?(entry, artifact, schema) end) do
       {:ok, artifacts}
     else
       _ -> {:error, :contract}
     end
   end
-
-  defp checked(_, _), do: {:error, :contract}
 
   defp concrete?(entries) do
     root = Enum.find(entries, &(Imports.name(&1.checked.tree) == "web.app"))
@@ -146,7 +181,7 @@ defmodule Ternlo.BrowserContract do
       end)
   end
 
-  defp verified?(entry, artifact) do
+  defp verified?(entry, artifact, {export, types}) do
     name = Imports.name(entry.checked.tree)
     manifest = artifact.manifest
 
@@ -162,7 +197,7 @@ defmodule Ternlo.BrowserContract do
          :non_existing <- :code.which(module),
          {:ok, {^module, [exports: exports]}} <- :beam_lib.chunks(artifact.beam, [:exports]) do
       name == "web.helper" or
-        (manifest.exports == [@export] and manifest.types == @types and
+        (manifest.exports == [export] and manifest.types == types and
            {:handle, 2} in exports)
     else
       _ -> false

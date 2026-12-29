@@ -99,6 +99,41 @@ or production sandbox. Header counts, serials and remaining time are supplied
 by the test. The optional browser loopback experiment below exercises the wire boundary.
 The existing development launcher retains its original GET contract.
 
+### Offline synthetic feedback
+
+[Phase 3B.3A](https://github.com/gonz0w/Ternlo/issues/24) exercises one
+in-memory submission. Run from `compiler/` with the pinned toolchain.
+
+```sh
+mix format --check-formatted ops/hosts/browser_contract.exs ops/hosts/feedback*.exs
+mix test test/feedback_test.exs test/browser_contract_test.exs --warnings-as-errors
+```
+
+The [test driver](test/feedback_test.exs) starts a fresh VM for each
+[scenario](ops/hosts/feedback_test.exs). It creates and approves only a
+synthetic workspace. Select `browser-feedback-v1` with the approved digest
+and `:synthetic_board`. The checked handler stays pure and returns
+`Respond(BrowserReply)` or `SubmitFeedback(String)`. Direct POST successes
+are rejected. The original browser-v1 schema and behavior remain separate.
+
+The [fixture](ops/hosts/feedback.exs) recognizes one preloaded member,
+board and form with a fixed origin, proof and exact encoded examples of
+“Good morning”. Only the owner can reserve that form and atomically append
+the message and receipt. It rechecks permission and the absolute deadline
+before committing. Cancellation before commit consumes the reservation.
+After commit, caller loss leaves the receipt available for a scoped lookup.
+A matching repeat can recover the result without another attempt.
+
+The independent gate watches the caller, owner and helpers. It holds one
+slot through worker termination and cleanup acknowledgement. The 500 ms
+teardown allowance cannot extend the request deadline. Owner loss or missing
+cleanup closes the gate. Tests use barriers to control ordering and inspect
+dispatch, attempts, board contents, receipts and termination separately.
+
+All state disappears with the VM. This experiment has no listener,
+session provider, external writer, crash recovery or deployment path.
+It does not exercise the Web application or prove transport cancellation.
+
 ### Optional browser-v1 loopback experiment
 
 [Phase 3B.2](https://github.com/gonz0w/Ternlo/issues/22) uses the verified
