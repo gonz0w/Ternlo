@@ -1,0 +1,243 @@
+defmodule Ternlo.BrowserContract do
+  @moduledoc """
+  Offline browser-v1 proof for reviewed synthetic sources only.
+  No listener, deployment profile or caller-provided artifacts.
+  """
+  alias Ternlo.{Ecosystem, Project, Registry, VM}
+  alias Ternlo.Checker.Imports
+
+  @export %{
+    name: "handle",
+    pure: true,
+    optional: [],
+    sendable: [],
+    parameters: [%{name: "req", type: "BrowserRequest"}, %{name: "deadline", type: "Deadline"}],
+    returns: "Result<BrowserReply, ServiceError>"
+  }
+
+  # An independent description of the ordered public ABI, not inferred from the candidate.
+  @schema [
+    {"Method", [Get: [], Post: []]},
+    {"InputField",
+     [Accept: ["String"], ContentType: ["String"], Origin: ["String"], Cookie: ["String"]]},
+    {"BrowserRequest",
+     [
+       method: "Method",
+       path: "Bytes",
+       query: "Option<Bytes>",
+       selected: "List<InputField>",
+       body: "Bytes",
+       declared: "Option<Int>",
+       target_bytes: "Int",
+       header_bytes: "Int",
+       active: "Int",
+       serial: "Int",
+       remaining_ms: "Int"
+     ]},
+    {"OutputField",
+     [
+       PrivateNoStore: [],
+       RestrictiveCsp: [],
+       NoSniff: [],
+       Location: ["String"],
+       AllowGet: [],
+       AllowPost: [],
+       AllowBoth: []
+     ]},
+    {"Entity", [Empty: [], Plain: ["String"], Html: ["String"]]},
+    {"BrowserReply", [NoReply: [], Send: ["Int", "List<OutputField>", "Entity"]]}
+  ]
+  @types Enum.map(@schema, fn
+           {"BrowserRequest", fields} ->
+             %{
+               name: "BrowserRequest",
+               fields: Enum.map(fields, fn {n, t} -> %{name: to_string(n), type: t} end)
+             }
+
+           {name, variants} ->
+             %{
+               name: name,
+               variants: Enum.map(variants, fn {n, p} -> %{name: to_string(n), payload: p} end)
+             }
+         end)
+
+  def prepare(root, {"browser-v1", digest}) do
+    plan = Ecosystem.verify(root)
+
+    with ^digest <- plan.digest,
+         [%{origin: "root", modules: names, m: %{"capabilities" => [], "dependencies" => deps}}] <-
+           Map.values(plan.all),
+         true <- deps == %{} and plan.data["web_inputs"] == %{},
+         true <- names in [["web.app"], ["web.app", "web.helper"]],
+         true <- Enum.sort(Enum.map(plan.entries, &Imports.name(&1.checked.tree))) == names,
+         true <- concrete?(plan.entries),
+         {:ok, artifacts} <- Project.compile(plan.entries),
+         true <- length(artifacts) == length(plan.entries),
+         true <-
+           Enum.zip(plan.entries, artifacts)
+           |> Enum.all?(fn {entry, artifact} -> verified?(entry, artifact) end) do
+      {:ok, fn request -> call(artifacts, request) end}
+    else
+      _ -> {:error, :contract}
+    end
+  end
+
+  def prepare(_, _), do: {:error, :contract}
+
+  defp concrete?(entries) do
+    root = Enum.find(entries, &(Imports.name(&1.checked.tree) == "web.app"))
+
+    match?(%{generic: [], witnesses: []}, root.checked.functions["handle"]) and
+      Enum.all?(root.checked.tree.fields.items, fn
+        %{kind: kind, fields: %{public: true, params: params}}
+        when kind in [:record, :variants] ->
+          params == []
+
+        _ ->
+          true
+      end)
+  end
+
+  defp verified?(entry, artifact) do
+    name = Imports.name(entry.checked.tree)
+    manifest = artifact.manifest
+
+    module =
+      case name do
+        "web.app" -> :"web.app"
+        "web.helper" -> :"web.helper"
+      end
+
+    with true <- artifact.name == name and manifest.module == name and manifest.format == 1,
+         true <- manifest.source_sha256 == Registry.hash(entry.source),
+         true <- manifest.beam_sha256 == Registry.hash(artifact.beam),
+         :non_existing <- :code.which(module),
+         {:ok, {^module, [exports: exports]}} <- :beam_lib.chunks(artifact.beam, [:exports]) do
+      name == "web.helper" or
+        (manifest.exports == [@export] and manifest.types == @types and
+           {:handle, 2} in exports)
+    else
+      _ -> false
+    end
+  end
+
+  # Pass data separately from the fixed runner. Only these constructors cross
+  # the boundary. No request value is interpreted as an atom or executable code.
+  @runner """
+  {Verb,Path,Query,Fields,Body,Length,Target,Headers,Serial,Ms} = Input,
+  Option = fun([]) -> none; ([X]) -> {some,X} end,
+  Method = case Verb of <<"GET">> -> 'Get'; <<"POST">> -> 'Post' end,
+  Tag = fun(<<"accept">>) -> 'Accept'; (<<"content-type">>) -> 'ContentType';
+           (<<"origin">>) -> 'Origin'; (<<"cookie">>) -> 'Cookie' end,
+  Selected = [{Tag(K),V} || {K,V} <- Fields],
+  Request = {'BrowserRequest',Method,Path,Option(Query),Selected,Body,Option(Length),Target,Headers,1,Serial,Ms},
+  Result = 'web.app':handle(Request,ternlo_rt:deadline(Ms)),
+  io:put_chars(base64:encode(term_to_binary(Result))), halt(0).
+  """
+
+  defp call(artifacts, request) do
+    with {:ok, input} <- input(request),
+         {encoded, 0} <- VM.execute(artifacts, input, @runner),
+         {:ok, bytes} <- Base.decode64(encoded) do
+      reply(request.method, :erlang.binary_to_term(bytes, [:safe]))
+    else
+      {:error, :input} -> {:error, :input}
+      _ -> {:error, :worker}
+    end
+  rescue
+    ArgumentError -> {:error, :invalid_response}
+  end
+
+  defp input(%{
+         method: verb,
+         path: "/" <> _ = path,
+         query: q,
+         selected: fields,
+         body: body,
+         declared: length,
+         header_bytes: headers,
+         serial: serial,
+         remaining_ms: ms
+       })
+       when is_binary(body) and (is_nil(q) or is_binary(q)) and is_list(fields) and
+              headers in 1..8192 and serial in 1..9_223_372_036_854_775_807 and ms in 1..2000 do
+    size = byte_size(path) + if(q == nil, do: 0, else: byte_size(q) + 1)
+
+    if size <= 256 and Regex.match?(~r/\A[!-~]+\z/, path) and
+         not String.contains?(path, ["?", "#"]) and
+         (is_nil(q) or (Regex.match?(~r/\A[!-~]*\z/, q) and not String.contains?(q, "#"))) and
+         valid_fields?(fields, headers) and valid_body?(verb, length, body, fields) do
+      {:ok,
+       {verb, path, List.wrap(q), fields, body, List.wrap(length), size, headers, serial, ms}}
+    else
+      {:error, :input}
+    end
+  end
+
+  defp input(_), do: {:error, :input}
+
+  defp valid_fields?(fields, budget) do
+    length(fields) <= 4 and
+      Enum.all?(fields, fn
+        {k, v} when k in ~w(accept content-type origin cookie) and is_binary(v) ->
+          byte_size(v) <= budget and String.valid?(v) and not Regex.match?(~r/\p{Cc}/u, v)
+
+        _ ->
+          false
+      end) and Enum.uniq_by(fields, &elem(&1, 0)) == fields and
+      Enum.sum(for {k, v} <- fields, do: byte_size(k) + byte_size(v) + 3) + 2 <= budget
+  end
+
+  defp valid_body?("GET", n, "", _), do: n in [nil, 0]
+
+  defp valid_body?("POST", n, body, fields) when n in 0..1024 and byte_size(body) == n do
+    case List.keyfind(fields, "content-type", 0) do
+      {_, media} ->
+        Regex.match?(~r/\Aapplication\/x-www-form-urlencoded(?: *; *charset=utf-8)?\z/i, media)
+
+      nil ->
+        false
+    end
+  end
+
+  defp valid_body?(_, _, _, _), do: false
+
+  @defaults [:PrivateNoStore, :RestrictiveCsp, :NoSniff]
+  @errors [400, 403, 404, 405, 413, 414, 415, 422, 431, 500, 503, 504]
+  defp reply(_, {:ok, :NoReply}), do: :no_reply
+  defp reply(_, {:error, :InvalidRequest}), do: {:error, :invalid_request}
+  defp reply(_, {:error, _}), do: {:error, :handler}
+
+  defp reply(method, {:ok, {:Send, code, fields, entity}}) when is_list(fields) do
+    with true <- length(fields) in 3..4,
+         true <- Enum.all?(@defaults, &(&1 in fields)),
+         true <- valid_reply?(method, code, fields -- @defaults, entity) do
+      {:ok, code, fields, entity}
+    else
+      _ -> {:error, :invalid_response}
+    end
+  end
+
+  defp reply(_, _), do: {:error, :invalid_response}
+
+  defp valid_reply?(_, 204, [], :Empty), do: true
+
+  defp valid_reply?("POST", 303, [{:Location, path}], :Empty)
+       when is_binary(path) and byte_size(path) <= 256,
+       do: Regex.match?(~r/\A\/(?:[a-zA-Z0-9_~-]+(?:\/[a-zA-Z0-9_~-]+)*)?\z/, path)
+
+  defp valid_reply?(method, code, extra, {media, text})
+       when (code == 200 or code in @errors) and media in [:Plain, :Html] and is_binary(text) and
+              byte_size(text) <= 4096 do
+    expected =
+      case {code, method} do
+        {405, "GET"} -> [:AllowPost]
+        {405, "POST"} -> [:AllowGet]
+        _ -> []
+      end
+
+    String.valid?(text) and extra == expected
+  end
+
+  defp valid_reply?(_, _, _, _), do: false
+end
