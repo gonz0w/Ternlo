@@ -231,43 +231,52 @@ defmodule Ternlo.BrowserContract do
     ArgumentError -> {:error, :invalid_response}
   end
 
-  defp input(%{
+  defp input(%{serial: serial, remaining_ms: ms} = request)
+       when serial in 1..9_223_372_036_854_775_807 and ms in 1..2000 do
+    with {:ok, {verb, path, query, fields, body, declared, size, headers}} <- envelope(request) do
+      {:ok, {verb, path, query, fields, body, declared, size, headers, serial, ms}}
+    end
+  end
+
+  defp input(_), do: {:error, :input}
+
+  # Reconciliation revalidates the immutable request without manufacturing
+  # a new admission, deadline, or request reference.
+  def valid_envelope?(request), do: match?({:ok, _}, envelope(request))
+
+  defp envelope(%{
          method: verb,
          path: "/" <> _ = path,
          query: q,
          selected: fields,
          body: body,
          declared: length,
-         header_bytes: headers,
-         serial: serial,
-         remaining_ms: ms
+         header_bytes: headers
        })
        when is_binary(body) and (is_nil(q) or is_binary(q)) and is_list(fields) and
-              headers in 1..8192 and serial in 1..9_223_372_036_854_775_807 and ms in 1..2000 do
+              headers in 1..8192 and length(fields) <= 4 do
     size = byte_size(path) + if(q == nil, do: 0, else: byte_size(q) + 1)
 
     if size <= 256 and Regex.match?(~r/\A[!-~]+\z/, path) and
          not String.contains?(path, ["?", "#"]) and
          (is_nil(q) or (Regex.match?(~r/\A[!-~]*\z/, q) and not String.contains?(q, "#"))) and
          valid_fields?(fields, headers) and valid_body?(verb, length, body, fields) do
-      {:ok,
-       {verb, path, List.wrap(q), fields, body, List.wrap(length), size, headers, serial, ms}}
+      {:ok, {verb, path, List.wrap(q), fields, body, List.wrap(length), size, headers}}
     else
       {:error, :input}
     end
   end
 
-  defp input(_), do: {:error, :input}
+  defp envelope(_), do: {:error, :input}
 
   defp valid_fields?(fields, budget) do
-    length(fields) <= 4 and
-      Enum.all?(fields, fn
-        {k, v} when k in ~w(accept content-type origin cookie) and is_binary(v) ->
-          byte_size(v) <= budget and String.valid?(v) and not Regex.match?(~r/\p{Cc}/u, v)
+    Enum.all?(fields, fn
+      {k, v} when k in ~w(accept content-type origin cookie) and is_binary(v) ->
+        byte_size(v) <= budget and String.valid?(v) and not Regex.match?(~r/\p{Cc}/u, v)
 
-        _ ->
-          false
-      end) and Enum.uniq_by(fields, &elem(&1, 0)) == fields and
+      _ ->
+        false
+    end) and Enum.uniq_by(fields, &elem(&1, 0)) == fields and
       Enum.sum(for {k, v} <- fields, do: byte_size(k) + byte_size(v) + 3) + 2 <= budget
   end
 

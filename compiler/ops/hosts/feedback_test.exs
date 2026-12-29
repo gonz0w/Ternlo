@@ -107,6 +107,10 @@ defmodule FeedbackScenario do
     send(caller, :disconnect)
     assert_receive {:cleaned, ^id, :silent}
     assert :committed = Feedback.lookup(gate, @request)
+    assert :denied = Feedback.lookup(gate, %{@request | header_bytes: 8193})
+    assert :denied = Feedback.lookup(gate, %{@request | selected: nil})
+    assert :denied = Feedback.lookup(gate, %{@request | selected: [{"cookie", "demo"} | :bad]})
+    assert :committed = Feedback.lookup(gate, @request)
     assert :denied = Feedback.lookup(gate, body("csrf=proof-a&message=changed"))
     assert :denied = Feedback.lookup(gate, %{@request | selected: tl(@headers)})
     assert {:ok, repeat} = Feedback.submit(gate, @request)
@@ -162,6 +166,17 @@ defmodule FeedbackScenario do
     assert %{record: :cancelled, attempts: 1, board: []} = Feedback.snapshot(gate)
     {:ok, read} = Feedback.submit(gate, get())
     assert_receive {:cleaned, ^read, {200, "hello"}}
+  end
+
+  defp exercise("combined", gate) do
+    {:ok, id} = Feedback.submit(gate, @request, :before_commit)
+    assert_receive {:ready, ^id, worker}
+    board = Feedback.owner(gate)
+    :ok = :sys.suspend(board)
+    Process.exit(worker, :kill)
+    assert_receive {:failed, ^id, :cleanup_timeout}, 800
+    refute Process.alive?(board)
+    assert {:error, :closed} = Feedback.submit(gate, get())
   end
 
   defp exercise("suspended", gate) do

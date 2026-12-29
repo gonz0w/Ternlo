@@ -24,12 +24,12 @@ defmodule Ternlo.Feedback.Board do
            selected: headers,
            body: body,
            declared: n
-         },
+         } = request,
          true
        )
        when n == byte_size(body) do
     cond do
-      length(headers) != 3 or Map.new(headers) != @headers ->
+      not Ternlo.BrowserContract.valid_envelope?(request) or Map.new(headers) != @headers ->
         {:error, 403}
 
       body in ["csrf=proof-a&message=Good+morning", "csrf=proof-a&message=Good%20morning"] ->
@@ -280,10 +280,14 @@ defmodule Ternlo.Feedback do
   def handle_info({:EXIT, pid, _}, %{workers: workers} = s) when is_map_key(workers, pid) do
     {status, workers} = Map.pop(workers, pid)
 
-    if status == :running and !s.failure and !s.job.result and !s.job.cancelled,
-      do: event(s, :worker_lost)
+    next = %{s | workers: workers}
 
-    drain(%{s | workers: workers})
+    if status == :running and !s.failure and !s.job.result and !s.job.cancelled do
+      event(s, :worker_lost)
+      drain(%{next | job: watch(s.job)})
+    else
+      drain(next)
+    end
   end
 
   def handle_info(_, %{failure: reason} = s) when reason != nil, do: {:noreply, s}

@@ -3,7 +3,7 @@ defmodule Ternlo.FeedbackTest do
   @moduletag :tmp_dir
 
   for scenario <-
-        ~w(reconcile success stale worker suspended guards ordering cleanup expiry postexpiry loss stalled shutdown) do
+        ~w(reconcile success stale worker combined suspended guards ordering cleanup expiry postexpiry loss stalled shutdown) do
     test "offline feedback #{scenario}", %{tmp_dir: dir} do
       args = [
         "-pa",
