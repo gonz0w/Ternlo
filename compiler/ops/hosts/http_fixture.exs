@@ -1,5 +1,5 @@
-# A single, pinned fixture contract. Only accept artifacts from Ternlo.compile/1
-# in this test. A digest does not authenticate externally supplied metadata.
+# Shared concrete contract for fresh compiler artifacts from reviewed sources.
+# A digest does not authenticate externally supplied metadata.
 defmodule Ternlo.HTTPFixture do
   @source """
   module probe.http
@@ -31,7 +31,6 @@ defmodule Ternlo.HTTPFixture do
 
   def source, do: @source
 
-  @module_name "probe.http"
   @export %{
     name: "handle",
     pure: true,
@@ -61,19 +60,20 @@ defmodule Ternlo.HTTPFixture do
     }
   ]
 
-  def check(artifact) do
+  def check(artifact, module \\ :"probe.http") when module in [:"probe.http", :"web.app"] do
+    module_name = Atom.to_string(module)
     digest = :crypto.hash(:sha256, artifact.beam) |> Base.encode16(case: :lower)
 
-    with @module_name <- artifact.name,
+    with ^module_name <- artifact.name,
          %{
            format: 1,
-           module: @module_name,
+           module: ^module_name,
            beam_sha256: ^digest,
            exports: [export],
            types: types
          } <- artifact.manifest,
          true <- export == @export and types == @types,
-         {:ok, {:"probe.http", [exports: exports]}} <-
+         {:ok, {^module, [exports: exports]}} <-
            :beam_lib.chunks(artifact.beam, [:exports]),
          true <- {:handle, 2} in exports do
       :ok

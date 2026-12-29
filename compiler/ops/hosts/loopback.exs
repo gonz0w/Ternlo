@@ -15,14 +15,21 @@ defmodule Ternlo.Loopback do
   def prepare do
     :ok = Application.load(:ternlo)
     {:ok, artifact} = Ternlo.compile(Ternlo.HTTPFixture.source())
-    :ok = Ternlo.HTTPFixture.check(artifact)
-    :non_existing = :code.which(:"probe.http")
-    {:module, :"probe.http"} = :code.load_binary(:"probe.http", ~c"fixture", artifact.beam)
-    {:ok, _} = Application.ensure_all_started(:cowboy)
-    :ok
+    load_handler(artifact, :"probe.http")
   end
 
-  def start(ref, @ip, port, observer, mode) when mode in [:run, :hold] do
+  def load_handler(artifact, module) do
+    with :ok <- Ternlo.HTTPFixture.check(artifact, module),
+         :non_existing <- :code.which(module),
+         {:module, ^module} <- :code.load_binary(module, ~c"checked-handler", artifact.beam),
+         {:ok, _} <- Application.ensure_all_started(:cowboy) do
+      :ok
+    else
+      _ -> {:error, :contract}
+    end
+  end
+
+  def start(ref, @ip, port, observer, mode) when mode in [:run, :hold, :development] do
     opts = %{
       socket_opts: [ip: @ip, port: port, send_timeout: @budget, send_timeout_close: true],
       num_acceptors: 1,
@@ -49,7 +56,7 @@ defmodule Ternlo.Loopback do
 
        try do
          {:ok, socket} = :ranch.handshake(ref)
-         send(observer, {:admitted, self()})
+         if observer, do: send(observer, {:admitted, self()})
 
          with {:ok, head} <- read_head(socket, deadline, ""),
               :ok <- preflight(head),
@@ -89,7 +96,7 @@ defmodule Ternlo.Loopback do
   defp remaining(deadline), do: max(0, deadline - System.monotonic_time(:millisecond))
 
   # Cowboy normalizes headers. Bound the wire bytes first, then give Cowboy
-  # the original bytes. This fixture allows one origin-form GET, no body.
+  # the original bytes. Accept one origin-form GET without a body.
   defp read_head(socket, deadline, acc) do
     case :gen_tcp.recv(socket, 0, remaining(deadline)) do
       {:ok, bytes} when byte_size(acc) + byte_size(bytes) <= @max_head ->
@@ -113,28 +120,54 @@ defmodule Ternlo.Loopback do
            :binary.split(line, " "),
          true <- Regex.match?(~r/\A[!-~]+\z/, target),
          false <- String.contains?(target, "#"),
-         true <-
-           Regex.match?(
-             ~r/\AHost: 127\.0\.0\.1\r\nAccept: [ -~]+\r\nX-Example: [ -~]+\r\n\r\n\z/,
-             headers
-           ) do
+         :ok <- check_headers(headers) do
       :ok
     else
       _ -> :reject
     end
   end
 
+  # Reject duplicates before Cowboy merges values. Only selected fields reach Ternlo.
+  defp check_headers(headers) do
+    lines = :binary.split(headers, "\r\n", [:global, :trim])
+
+    fields =
+      for line <- lines,
+          [_, name, value] <- [Regex.run(~r/\A([a-zA-Z0-9-]+):([ -~]*)\z/, line)],
+          into: %{},
+          do: {String.downcase(name), String.trim(value)}
+
+    if map_size(fields) == length(lines) and
+         Regex.match?(~r/\A127\.0\.0\.1(:[0-9]{1,5})?\z/, Map.get(fields, "host", "")) and
+         Map.get(fields, "content-length", "0") == "0" and
+         not Map.has_key?(fields, "transfer-encoding") and not Map.has_key?(fields, "upgrade") do
+      :ok
+    else
+      :reject
+    end
+  end
+
   @impl :cowboy_handler
   def init(req, {observer, mode, deadline}) do
     if remaining(deadline) == 0, do: exit(:shutdown)
-    headers = for key <- ["accept", "x-example"], do: {key, :cowboy_req.header(key, req)}
+
+    {module, selected} =
+      if mode == :development,
+        do: {:"web.app", ["accept"]},
+        else: {:"probe.http", ["accept", "x-example"]}
+
+    headers =
+      for key <- selected,
+          value = :cowboy_req.header(key, req),
+          is_binary(value),
+          do: {key, value}
 
     request =
       {:Request, :cowboy_req.method(req), :cowboy_req.path(req), :cowboy_req.qs(req), headers, ""}
 
-    send(observer, {:dispatch, self()})
+    if observer, do: send(observer, {:dispatch, self()})
     if mode == :hold, do: Process.sleep(:infinity)
-    result = apply(:"probe.http", :handle, [request, {:deadline, deadline}])
+    result = apply(module, :handle, [request, {:deadline, deadline}])
     if remaining(deadline) == 0, do: exit(:shutdown)
 
     reply =
