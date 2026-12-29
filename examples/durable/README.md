@@ -1,5 +1,7 @@
 # Persistent warehouse
 
+Try [recoverable transfer sagas](saga/README.md) to exercise duplicate deliveries, interrupted steps and refunds on three fresh Erlang VMs.
+
 The [persistent actor example](../../design/m19-persistent.md) compares cold replay with recovery from recorded snapshots on a local Erlang VM.
 
 Try [typed event migration and replay](../../design/m19-events.md) locally without starting PostgreSQL or the guest lab.

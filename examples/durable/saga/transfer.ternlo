@@ -1,0 +1,183 @@
+module warehouse.transfer
+import std.map
+
+pub type Request {
+    key: Int,
+    source: Int,
+    destination: Int,
+    units: Int,
+}
+
+pub type Step {
+    Debit,
+    Credit,
+    Refund,
+}
+
+pub type Phase {
+    Crediting,
+    Refunding,
+    Done,
+    Rejected,
+    Compensated,
+}
+
+/// A projection of one ordered journal. The host commits before acknowledging.
+pub opaque type Book {
+    stock: Map<Int, (Int, Int)>,
+    receipts: Map<Int, (Request, Phase)>,
+}
+
+pub type Decision {
+    Applied(Book),
+    Duplicate(Phase),
+    Conflict,
+    Invalid,
+    OutOfOrder,
+}
+
+pub pure fn empty() -> Book {
+    Book(stock: map {}, receipts: map {})
+}
+
+pure fn valid(r: Request) -> Bool {
+    let route = r.source >= 1 && r.source <= 3 && r.destination >= 1 && r.destination <= 3
+    let identity = r.key > 0 && r.key <= 9223372036854775807
+    route && identity && r.source != r.destination && r.units > 0 && r.units <= 10000
+}
+
+/// Available units and capacity held for refunds at a validated depot.
+pub pure fn balance(book: Book, depot: Int) -> Option<(Int, Int)> {
+    if depot >= 1 && depot <= 3 { Some(stock_at(book, depot)) } else { None }
+}
+
+pure fn stock_at(book: Book, depot: Int) -> (Int, Int) {
+    match map.get(book.stock, depot) {
+        Some(pair) => pair,
+        None => (100, 0),
+    }
+}
+
+pub pure fn status(book: Book, key: Int) -> Option<Phase> {
+    match map.get(book.receipts, key) {
+        Some(item) => {
+            let (_, phase) = item
+            Some(phase)
+        },
+        None => None,
+    }
+}
+
+pure fn same(a: Request, b: Request) -> Bool {
+    a.key == b.key && a.source == b.source && a.destination == b.destination && a.units == b.units
+}
+
+/// Consult committed history after an uncertain response. Never guess a refund.
+pub pure fn retry(book: Book, r: Request) -> Option<Step> {
+    if valid(r) {
+        match map.get(book.receipts, r.key) {
+            None => Some(Debit),
+            Some(item) => {
+                let (original, phase) = item
+                if same(original, r) {
+                    match phase {
+                        Crediting => Some(Credit),
+                        Refunding => Some(Refund),
+                        Done => None,
+                        Rejected => None,
+                        Compensated => None,
+                    }
+                } else { None }
+            },
+        }
+    } else {
+        None
+    }
+}
+
+pure fn commit(book: Book, r: Request, phase: Phase, stock: Map<Int, (Int, Int)>) -> Decision {
+    Applied(Book(stock: stock, receipts: map.put(book.receipts, r.key, (r, phase))))
+}
+
+pure fn debit(book: Book, r: Request) -> Decision {
+    let (a, h) = stock_at(book, r.source)
+    if a < r.units {
+        commit(book, r, Rejected, book.stock)
+    } else {
+        commit(book, r, Crediting, map.put(book.stock, r.source, (a - r.units, h + r.units)))
+    }
+}
+
+pure fn credit(book: Book, r: Request) -> Decision {
+    let (b, held) = stock_at(book, r.destination)
+    if b + held + r.units > 120 {
+        commit(book, r, Refunding, book.stock)
+    } else {
+        let (a, h) = stock_at(book, r.source)
+        let released = map.put(book.stock, r.source, (a, h - r.units))
+        commit(book, r, Done, map.put(released, r.destination, (b + r.units, held)))
+    }
+}
+
+pure fn refund(book: Book, r: Request) -> Decision {
+    let (a, h) = stock_at(book, r.source)
+    commit(book, r, Compensated, map.put(book.stock, r.source, (a + r.units, h - r.units)))
+}
+
+pure fn resume(book: Book, r: Request, phase: Phase, step: Step) -> Decision {
+    match step {
+        Debit => Duplicate(phase),
+        Credit => match phase {
+            Crediting => credit(book, r),
+            Rejected => OutOfOrder,
+            Done => Duplicate(phase),
+            Refunding => Duplicate(phase),
+            Compensated => Duplicate(phase),
+        },
+        Refund => match phase {
+            Refunding => refund(book, r),
+            Compensated => Duplicate(phase),
+            Done => OutOfOrder,
+            Rejected => OutOfOrder,
+            Crediting => OutOfOrder,
+        },
+    }
+}
+
+/// Only Applied adds a journal entry. A duplicate returns the current receipt.
+pub pure fn deliver(book: Book, r: Request, step: Step) -> Decision {
+    if valid(r) {
+        match map.get(book.receipts, r.key) {
+            None => match step {
+                Debit => debit(book, r),
+                Credit => OutOfOrder,
+                Refund => OutOfOrder,
+            },
+            Some(item) => {
+                let (original, phase) = item
+                if same(original, r) { resume(book, r, phase, step) } else { Conflict }
+            },
+        }
+    } else {
+        Invalid
+    }
+}
+
+pure fn replay(book: Book, rows: List<(Int, Request, Step)>, position: Int, head: Int) -> Option<Book> {
+    match rows {
+        [] => if position == head { Some(book) } else { None },
+        [(seq, r, step), ..tail] if seq == position + 1 && seq <= head => match deliver(book, r, step) {
+            Applied(updated) => replay(updated, tail, seq, head),
+            Duplicate(_) => None,
+            Conflict => None,
+            Invalid => None,
+            OutOfOrder => None,
+        },
+        _ => None,
+    }
+}
+
+/// Reject missing, extra, repeated and illegal entries against the committed head.
+pub pure fn recover(rows: List<(Int, Request, Step)>, head: Int) -> Option<Book> {
+    replay(empty(), rows, 0, head)
+}
