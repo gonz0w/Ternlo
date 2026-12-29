@@ -1,0 +1,59 @@
+module web.client
+
+import std.http
+import std.json
+import std.map
+import web.validation as validate
+
+pub type Reading {
+    sensor: Int,
+    sequence: Int,
+    tenths: Int,
+    alert: Bool,
+}
+
+pub pure fn encode(r: Reading) -> Json {
+    JObject(map {
+        "sensor": JInt(r.sensor), "sequence": JInt(r.sequence),
+        "tenths": JInt(r.tenths), "alert": JBool(r.alert),
+    })
+}
+
+pure fn flag(fields: Map<String, Json>) -> Option<Bool> {
+    match map.get(fields, "alert") {
+        None => None,
+        Some(v) => json.boolean(v),
+    }
+}
+
+pub pure fn decode(value: Json, sensor: Int) -> Result<Reading, ServiceError> {
+    let fields = match json.object(value) {
+        None => map {},
+        Some(obj) => obj,
+    }
+    let seq = validate.field(value, "sequence")
+    let t = validate.field(value, "tenths")
+    match (seq, t, flag(fields)) {
+        (Some(n), Some(temp), Some(high)) => {
+            let valid = map.size(fields) == 4 && validate.field(value, "sensor") == Some(sensor)
+            if valid && n >= 0 && n <= 4294967295 && temp >= -32768 && temp <= 32767 && high == (temp >= 300) {
+                Ok(Reading(sensor: sensor, sequence: n, tenths: temp, alert: high))
+            } else {
+                Err(ServiceError.InvalidRequest)
+            }
+        },
+        (None, _, _) => Err(ServiceError.InvalidRequest),
+        (_, None, _) => Err(ServiceError.InvalidRequest),
+        (_, _, None) => Err(ServiceError.InvalidRequest),
+    }
+}
+
+pub fn latest(peer: HttpClient, sensor: Int, deadline: Deadline) -> Option<Reading> ! ServiceError {
+    let (status, value) = http.request(peer, "GET", "/sensors/{sensor}/latest", JNull, deadline)?
+    match status {
+        200 => Some(decode(value, sensor)?),
+        404 => None,
+        401..=403 => Err(ServiceError.Denied)?,
+        _ => Err(ServiceError.Unavailable)?,
+    }
+}

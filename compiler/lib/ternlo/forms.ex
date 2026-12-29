@@ -1,0 +1,697 @@
+defmodule Ternlo.Forms do
+  @moduledoc """
+  Translate typed instructions to Erlang abstract forms. Symbol placeholders
+  become atoms only inside the disposable OTP compiler worker.
+  """
+  @operators %{
+    "+" => :+,
+    "-" => :-,
+    "*" => :*,
+    "/" => :div,
+    "%" => :rem,
+    "!" => :not,
+    "==" => :"=:=",
+    "!=" => :"=/=",
+    "<" => :<,
+    "<=" => :"=<",
+    ">" => :>,
+    ">=" => :>=,
+    "&&" => :andalso,
+    "||" => :orelse
+  }
+
+  def module(ir) do
+    exports =
+      for f <- ir.functions, f.public or f.callback, do: {symbol(f.name), length(f.params)}
+
+    [
+      {:attribute, 1, :file, {String.to_charlist(ir.name <> ".ternlo"), 1}},
+      {:attribute, 1, :module, symbol(ir.name)},
+      {:attribute, 1, :compile, :no_auto_import},
+      {:attribute, 1, :export, exports}
+      | Enum.map(ir.functions, &function/1)
+    ]
+  end
+
+  defp symbol(name), do: {:ternlo_symbol, name}
+  defp var(l, id), do: {:var, l, symbol("V#{id}")}
+  defp atom(l, x), do: {:atom, l, x}
+  defp any(l), do: {:var, l, :_}
+  defp clause(l, patterns, body), do: {:clause, l, patterns, [], [body]}
+  defp remote(l, name, args), do: {:call, l, {:remote, l, atom(l, :erlang), atom(l, name)}, args}
+
+  defp function(f) do
+    l = f.line
+    body = if Map.has_key?(f, :breakpoint), do: debug_body(f.body, f), else: emit(f.body)
+    # Only the private propagation tag exits this named fallible function.
+    # Arithmetic faults and unrelated throws retain their OTP behavior.
+    body =
+      if f.fallible do
+        reason = var(l, "Returned")
+        tag = {:tuple, l, [atom(l, :ternlo_return), reason]}
+        caught = {:tuple, l, [atom(l, :throw), tag, any(l)]}
+        {:try, l, [body], [], [clause(l, [caught], {:tuple, l, [atom(l, :error), reason]})], []}
+      else
+        body
+      end
+
+    params = Enum.map(f.params, &emit/1)
+
+    {:function, l, symbol(f.name), length(params), [clause(l, params, body)]}
+  end
+
+  # Instrument only the selected function's outer statement list.
+  defp debug_body(%{op: :success, args: body} = op, f),
+    do: emit(%{op | args: {:debug_forms, debug_body(body, f)}})
+
+  defp debug_body(%{op: :block, args: [_ | _] = items}, f) do
+    l = f.line
+    ref = var(l, "DebugInvocation")
+
+    {steps, _} =
+      Enum.map_reduce(items, f.params, fn item, bindings ->
+        point = debug_point(f, item.line, bindings, ref, false)
+
+        next =
+          case item do
+            %{op: :bind, args: {%{op: :local} = local, _}} -> [local | bindings]
+            _ -> bindings
+          end
+
+        {[point, emit(item)], next}
+      end)
+
+    {:block, l,
+     [
+       {:match, l, ref, remote(l, :make_ref, [])},
+       debug_point(f, l, f.params, ref, true) | List.flatten(steps)
+     ]}
+  end
+
+  defp debug_body(op, f),
+    do: {:block, f.line, [debug_point(f, f.line, f.params, atom(f.line, :none), true), emit(op)]}
+
+  defp debug_point(f, l, bindings, ref, entry) do
+    values =
+      for p <- bindings,
+          p.type in ["Int", "Bool", "Byte", "Float"],
+          do: {:tuple, l, [:erl_parse.abstract(p.args.name, l), emit(p)]}
+
+    library(l, :ternlo_debug, :point, [
+      :erl_parse.abstract(f.breakpoint, l),
+      :erl_parse.abstract(f.name, l),
+      {:integer, l, l},
+      list(l, values),
+      ref,
+      atom(l, entry)
+    ])
+  end
+
+  defp emit({:debug_forms, form}), do: form
+
+  defp emit(%{op: op, line: l, span: {first, last}, args: a}) do
+    id = "#{first}_#{last}"
+
+    case op do
+      :literal ->
+        :erl_parse.abstract(a, l)
+
+      :local ->
+        var(l, a.id)
+
+      :wildcard ->
+        any(l)
+
+      :unary ->
+        {operator, value} = a
+        {:op, l, Map.fetch!(@operators, operator), emit(value)}
+
+      :operator ->
+        {operator, left, right} = a
+
+        op =
+          case {operator, left.type} do
+            {"/", "Float"} -> :/
+            {"==", "Float"} -> :==
+            {"!=", "Float"} -> :"/="
+            _ -> Map.fetch!(@operators, operator)
+          end
+
+        {:op, l, op, emit(left), emit(right)}
+
+      :call ->
+        {name, args, _tail} = a
+
+        target =
+          case split(name) do
+            {nil, n} -> atom(l, symbol(n))
+            {mod, n} -> {:remote, l, atom(l, symbol(mod)), atom(l, symbol(n))}
+          end
+
+        {:call, l, target, Enum.map(args, &emit/1)}
+
+      :function_ref ->
+        {name, arity} = a
+
+        case split(name) do
+          {nil, n} ->
+            {:fun, l, {:function, symbol(n), arity}}
+
+          {mod, n} ->
+            {:fun, l, {:function, atom(l, symbol(mod)), atom(l, symbol(n)), {:integer, l, arity}}}
+        end
+
+      :invoke ->
+        [target | args] = Enum.map(a, &emit/1)
+        {:call, l, target, args}
+
+      :lambda ->
+        {params, body} = a
+        {:fun, l, {:clauses, [clause(l, Enum.map(params, &emit/1), emit(body))]}}
+
+      :tuple ->
+        {:tuple, l, Enum.map(a, &emit/1)}
+
+      :cons ->
+        [tail | head] = Enum.reverse(a)
+        Enum.reduce(head, emit(tail), fn x, xs -> {:cons, l, emit(x), xs} end)
+
+      :map ->
+        {:map, l,
+         for([k, v] <- Enum.chunk_every(a, 2), do: {:map_field_assoc, l, emit(k), emit(v)})}
+
+      :set ->
+        library(l, :maps, :from_keys, [list(l, Enum.map(a, &emit/1)), atom(l, true)])
+
+      :loop ->
+        {pattern, source, body} = a
+
+        callback =
+          {:fun, l,
+           {:clauses, [clause(l, [emit(pattern)], catch_loop(l, :continue, emit(body)))]}}
+
+        each = library(l, :lists, :foreach, [callback, sequence(source)])
+        catch_loop(l, :break, {:block, l, [each, atom(l, :unit)]})
+
+      k when k in [:break, :continue] ->
+        remote(l, :throw, [atom(l, k)])
+
+      :list ->
+        list(l, Enum.map(a, &emit/1))
+
+      :interpolate ->
+        parts =
+          Enum.map(a, fn part ->
+            case part.type do
+              "String" -> emit(part)
+              "Int" -> remote(l, :integer_to_binary, [emit(part)])
+              "Bool" -> remote(l, :atom_to_binary, [emit(part), atom(l, :utf8)])
+            end
+          end)
+
+        remote(l, :iolist_to_binary, [list(l, parts)])
+
+      :comprehension ->
+        {p, source, guard, body} = a
+        tests = if guard, do: [branch(l, emit(guard), atom(l, true), atom(l, false))], else: []
+        {:lc, l, emit(body), [{:generate, l, emit(p), sequence(source)} | tests]}
+
+      :parse ->
+        {input, {base, lo, hi}} = a
+        x = var(l, "Input#{id}")
+        size = var(l, "Measure#{id}")
+
+        measure =
+          if base == "Int",
+            do: x,
+            else: remote(l, :length, [library(l, :unicode, :characters_to_list, [x])])
+
+        check =
+          {:op, l, :andalso, {:op, l, :>=, size, {:integer, l, lo}},
+           {:op, l, :"=<", size, {:integer, l, hi}}}
+
+        {:block, l,
+         [
+           {:match, l, x, emit(input)},
+           {:match, l, size, measure},
+           branch(l, check, {:tuple, l, [atom(l, :some), x]}, atom(l, :none))
+         ]}
+
+      :using ->
+        {grant, lease, body} = a
+        # A loop exit is a successful lease return. Let cleanup run before
+        # resuming the exit so release errors can propagate normally.
+        controls =
+          for k <- [:break, :continue] do
+            pattern = {:tuple, l, [atom(l, :throw), atom(l, k), any(l)]}
+            clause(l, [pattern], atom(l, k))
+          end
+
+        wrapped = {:try, l, [{:tuple, l, [emit(body)]}], [], controls, []}
+        callback = {:fun, l, {:clauses, [clause(l, [emit(lease)], wrapped)]}}
+        result = library(l, :ternlo_resource, :using, [emit(grant), callback])
+        value = var(l, "LeaseResult#{id}")
+
+        {:case, l, result,
+         [
+           clause(l, [{:tuple, l, [value]}], value),
+           clause(l, [value], remote(l, :throw, [value]))
+         ]}
+
+      :runtime ->
+        {{operation, key}, values} = a
+        args = Enum.map(values, &emit/1)
+
+        case {operation, args} do
+          {op, _} when op in [:put_reading, :get_reading] ->
+            adapter = if hd(values).type == "ReadingRepo", do: :ternlo_pg, else: :ternlo_remote
+            library(l, adapter, op, args)
+
+          {:read_all, _} ->
+            library(l, :ternlo_resource, :read_all, args)
+
+          {:package_call, _} ->
+            library(l, :ternlo_worker, :call, args)
+
+          {:next, [state]} ->
+            {:tuple, l, [atom(l, :next), state]}
+
+          {:reply, [reply, state]} ->
+            {:tuple, l, [atom(l, :reply), reply, state]}
+
+          {:peer_ask, [peer | rest]} ->
+            {payload, [deadline]} = Enum.split(rest, -1)
+            {:call, l, peer, [:erl_parse.abstract(key, l), list(l, payload), deadline]}
+
+          {:peer_send, [peer | payload]} ->
+            {:call, l, peer, [:erl_parse.abstract(key, l), list(l, payload), atom(l, :publish)]}
+
+          {:remote_ask, xs} ->
+            library(l, :ternlo_mature, :ask, xs)
+
+          {:ask, [client | rest]} ->
+            {payload, [deadline]} = Enum.split(rest, -1)
+
+            library(l, :ternlo_rt, :ask, [
+              client,
+              :erl_parse.abstract(key, l),
+              list(l, payload),
+              deadline
+            ])
+
+          {:send, [client | payload]} ->
+            library(l, :ternlo_rt, :publish, [
+              client,
+              :erl_parse.abstract(key, l),
+              list(l, payload)
+            ])
+
+          {:start, [grant]} ->
+            {policy, children} = key
+
+            specs =
+              for {id, mod, actor} <- children do
+                {:tuple, l,
+                 [:erl_parse.abstract(id, l), atom(l, symbol(mod)), :erl_parse.abstract(actor, l)]}
+              end
+
+            spec = {:tuple, l, [:erl_parse.abstract(policy, l), list(l, specs)]}
+            library(l, :ternlo_rt, :start, [grant, spec])
+
+          {:resolve, [receiver]} ->
+            library(l, :ternlo_rt, :resolve, [receiver, :erl_parse.abstract(key, l)])
+
+          _ ->
+            library(l, :ternlo_rt, operation, args)
+        end
+
+      :builtin ->
+        {name, args} = a
+        builtin(l, id, name, Enum.map(args, &emit/1))
+
+      :field ->
+        {receiver, index} = a
+        remote(l, :element, [{:integer, l, index}, emit(receiver)])
+
+      :variant ->
+        {name, args} = a
+
+        tag =
+          case elem(split(name), 1) do
+            "Ok" -> :ok
+            "Err" -> :error
+            "Some" -> :some
+            "None" -> :none
+            other -> symbol(other)
+          end
+
+        if args == [],
+          do: atom(l, tag),
+          else: {:tuple, l, [atom(l, tag) | Enum.map(args, &emit/1)]}
+
+      :record ->
+        {name, fields} = a
+        {:tuple, l, [atom(l, symbol(elem(split(name), 1))) | Enum.map(fields, &emit/1)]}
+
+      :binary ->
+        parts =
+          Enum.map(a, fn {value, size, flags} ->
+            size =
+              case size do
+                :rest -> :default
+                {:local, binding} -> var(l, binding)
+                bits -> {:integer, l, bits}
+              end
+
+            {:bin_element, value.line, emit(value), size, flags}
+          end)
+
+        {:bin, l, parts}
+
+      :bind ->
+        {pat, value} = a
+        {:block, l, [{:match, l, emit(pat), emit(value)}, atom(l, :unit)]}
+
+      :block ->
+        if a == [], do: atom(l, :unit), else: {:block, l, Enum.map(a, &emit/1)}
+
+      :branch ->
+        {test, yes, no} = a
+        branch(l, emit(test), emit(yes), emit(no))
+
+      :match ->
+        {value, arms} = a
+        subject = var(l, "Subject#{id}")
+        {:block, l, [{:match, l, subject, emit(value)}, cases(subject, arms)]}
+
+      :success ->
+        {:tuple, l, [atom(l, :ok), emit(a)]}
+
+      :propagate ->
+        value = var(l, "Value#{id}")
+        err = var(l, "Error#{id}")
+
+        {:case, l, emit(a),
+         [
+           clause(l, [{:tuple, l, [atom(l, :ok), value]}], value),
+           clause(
+             l,
+             [{:tuple, l, [atom(l, :error), err]}],
+             remote(l, :throw, [{:tuple, l, [atom(l, :ternlo_return), err]}])
+           )
+         ]}
+    end
+  end
+
+  defp split(name) do
+    case Enum.split(String.split(name, "."), -1) do
+      {[], [n]} -> {nil, n}
+      {path, [n]} -> {Enum.join(path, "."), n}
+    end
+  end
+
+  defp list(l, values),
+    do: Enum.reduce(Enum.reverse(values), {nil, l}, fn x, xs -> {:cons, l, x, xs} end)
+
+  defp library(l, m, f, args), do: {:call, l, {:remote, l, atom(l, m), atom(l, f)}, args}
+
+  defp sequence(%{type: {"Vector", _}, line: l} = source),
+    do: remote(l, :tuple_to_list, [emit(source)])
+
+  defp sequence(source), do: emit(source)
+
+  defp catch_loop(l, k, body) do
+    caught = {:tuple, l, [atom(l, :throw), atom(l, k), any(l)]}
+    {:try, l, [body], [], [clause(l, [caught], atom(l, :unit))], []}
+  end
+
+  defp builtin(l, id, name, args) do
+    case {name, args} do
+      {"std.sql." <> query, [repo | rest]} ->
+        {params, [deadline]} = Enum.split(rest, -1)
+
+        library(l, :ternlo_db, :query, [
+          repo,
+          :erl_parse.abstract(query, l),
+          list(l, params),
+          deadline
+        ])
+
+      {"std.db.transaction", xs} ->
+        library(l, :ternlo_db, :transaction, xs)
+
+      {"std.cluster.classifier", xs} ->
+        library(l, :ternlo_mature, :cluster_classifier, xs)
+
+      {"std.task.parallel", xs} ->
+        library(l, :ternlo_parallel, :run, xs)
+
+      {"std.task.all", xs} ->
+        library(l, :ternlo_mature, :task_all, xs)
+
+      {"std.task.await", xs} ->
+        library(l, :ternlo_mature, :task_await, xs)
+
+      {"std.task.retry", xs} ->
+        library(l, :ternlo_mature, :task_retry, xs)
+
+      {"std.assert.property", xs} ->
+        library(l, :ternlo_mature, :assert_property, xs)
+
+      {"std.assert.schedules", xs} ->
+        library(l, :ternlo_mature, :assert_schedules, xs)
+
+      {"std.list.take", xs} ->
+        library(l, :ternlo_mature, :list_take, xs)
+
+      {"std.list.drop", xs} ->
+        library(l, :ternlo_mature, :list_drop, xs)
+
+      {"std.list.any", xs} ->
+        library(l, :ternlo_mature, :list_any, xs)
+
+      {"std.list.all", xs} ->
+        library(l, :ternlo_mature, :list_all, xs)
+
+      {"std.list.zip", xs} ->
+        library(l, :ternlo_mature, :list_zip, xs)
+
+      {"std.cluster.classify", xs} ->
+        library(l, :ternlo_mesh, :classify, xs)
+
+      {"std.http.request", xs} ->
+        library(l, :ternlo_client, :request, xs)
+
+      {"std.json." <> op, xs} ->
+        name =
+          Map.fetch!(
+            %{
+              "encode" => :encode,
+              "decode" => :decode,
+              "integer" => :integer,
+              "object" => :object,
+              "array" => :array,
+              "boolean" => :boolean,
+              "string" => :string
+            },
+            op
+          )
+
+        library(l, :ternlo_json, name, xs)
+
+      {"std.decimal." <> op, xs} when op in ["+", "-", "*", "neg", "scale", "divide"] ->
+        name =
+          Map.fetch!(
+            %{
+              "+" => :add,
+              "-" => :sub,
+              "*" => :mul,
+              "neg" => :neg,
+              "scale" => :scale,
+              "divide" => :divide
+            },
+            op
+          )
+
+        library(l, :ternlo_decimal, name, xs)
+
+      {"std.decimal.assert", xs} ->
+        branch(
+          l,
+          library(l, :ternlo_decimal, :equal, xs),
+          atom(l, :unit),
+          remote(l, :error, [atom(l, :assertion_failed)])
+        )
+
+      {"std.decimal.==", xs} ->
+        library(l, :ternlo_decimal, :equal, xs)
+
+      {"std.decimal.!=", xs} ->
+        {:op, l, :not, library(l, :ternlo_decimal, :equal, xs)}
+
+      {"std.decimal." <> op, xs} ->
+        {:op, l, Map.fetch!(@operators, op), library(l, :ternlo_decimal, :compare, xs),
+         {:integer, l, 0}}
+
+      {"std.map.get", [m, k]} ->
+        x = var(l, "Found" <> id)
+
+        {:case, l, library(l, :maps, :find, [k, m]),
+         [
+           clause(l, [{:tuple, l, [atom(l, :ok), x]}], {:tuple, l, [atom(l, :some), x]}),
+           clause(l, [atom(l, :error)], atom(l, :none))
+         ]}
+
+      {"std.map.put", [m, k, v]} ->
+        library(l, :maps, :put, [k, v, m])
+
+      {op, [m, k]} when op in ["std.map.remove", "std.set.remove"] ->
+        library(l, :maps, :remove, [k, m])
+
+      {op, [m, k]} when op in ["std.map.contains", "std.set.contains"] ->
+        remote(l, :is_map_key, [k, m])
+
+      {op, [m]} when op in ["std.map.size", "std.set.size"] ->
+        remote(l, :map_size, [m])
+
+      {op, [m]} when op in ["std.map.keys", "std.set.to_list"] ->
+        library(l, :maps, :keys, [m])
+
+      {"std.map.values", [m]} ->
+        library(l, :maps, :values, [m])
+
+      {"std.set.from_list", [xs]} ->
+        library(l, :maps, :from_keys, [xs, atom(l, true)])
+
+      {"std.set.insert", [m, k]} ->
+        library(l, :maps, :put, [k, atom(l, true), m])
+
+      {"std.set.union", xs} ->
+        library(l, :maps, :merge, xs)
+
+      {"std.set.intersection", xs} ->
+        library(l, :maps, :intersect, xs)
+
+      {"std.set.difference", [a, b]} ->
+        library(l, :maps, :without, [library(l, :maps, :keys, [b]), a])
+
+      {"std.vector.from_list", xs} ->
+        remote(l, :list_to_tuple, xs)
+
+      {"std.vector.to_list", xs} ->
+        remote(l, :tuple_to_list, xs)
+
+      {"std.vector.length", xs} ->
+        remote(l, :tuple_size, xs)
+
+      {"std.vector.get", [v, i]} ->
+        ok =
+          {:op, l, :andalso, {:op, l, :>=, i, {:integer, l, 0}},
+           {:op, l, :<, i, remote(l, :tuple_size, [v])}}
+
+        x = remote(l, :element, [{:op, l, :+, i, {:integer, l, 1}}, v])
+        branch(l, ok, {:tuple, l, [atom(l, :some), x]}, atom(l, :none))
+
+      {"std.text.scalar_count", xs} ->
+        remote(l, :length, [library(l, :unicode, :characters_to_list, xs)])
+
+      {"std.text.grapheme_count", xs} ->
+        library(l, :string, :length, xs)
+
+      {"std.text.byte_length", xs} ->
+        remote(l, :byte_size, xs)
+
+      {"std.list.traverse", [xs, fun]} ->
+        item = var(l, "Input#{id}")
+        value = var(l, "Value#{id}")
+        reason = var(l, "Reason#{id}")
+        err = var(l, "Error#{id}")
+
+        unwrap =
+          {:case, l, {:call, l, fun, [item]},
+           [
+             clause(l, [{:tuple, l, [atom(l, :ok), value]}], value),
+             clause(
+               l,
+               [{:tuple, l, [atom(l, :error), reason]}],
+               remote(l, :throw, [{:tuple, l, [atom(l, :traverse_error), reason]}])
+             )
+           ]}
+
+        callback = {:fun, l, {:clauses, [clause(l, [item], unwrap)]}}
+        collected = library(l, :lists, :map, [callback, xs])
+
+        catch_pattern =
+          {:tuple, l, [atom(l, :throw), {:tuple, l, [atom(l, :traverse_error), err]}, any(l)]}
+
+        {:try, l, [{:tuple, l, [atom(l, :ok), collected]}], [],
+         [clause(l, [catch_pattern], {:tuple, l, [atom(l, :error), err]})], []}
+
+      {"std.list.map", [xs, f]} ->
+        library(l, :lists, :map, [f, xs])
+
+      {"std.list.filter", [xs, f]} ->
+        library(l, :lists, :filter, [f, xs])
+
+      {"std.list.reverse", [xs]} ->
+        library(l, :lists, :reverse, [xs])
+
+      {"std.list.sum", [xs]} ->
+        library(l, :lists, :sum, [xs])
+
+      {"std.list.length", [xs]} ->
+        remote(l, :length, [xs])
+
+      {"std.list.first", [xs]} ->
+        x = var(l, "Head#{id}")
+
+        {:case, l, xs,
+         [
+           clause(l, [{:cons, l, x, any(l)}], {:tuple, l, [atom(l, :some), x]}),
+           clause(l, [{nil, l}], atom(l, :none))
+         ]}
+
+      {"std.list.fold", [xs, initial, f]} ->
+        x = var(l, "Item#{id}")
+        acc = var(l, "Acc#{id}")
+        flip = {:fun, l, {:clauses, [clause(l, [x, acc], {:call, l, f, [acc, x]})]}}
+        library(l, :lists, :foldl, [flip, initial, xs])
+
+      {"std.assert.equal", [x, y]} ->
+        branch(
+          l,
+          {:op, l, :==, x, y},
+          atom(l, :unit),
+          remote(l, :error, [atom(l, :assertion_failed)])
+        )
+
+      {"std.assert.fail", [msg]} ->
+        {:block, l, [msg, remote(l, :error, [atom(l, :assertion_failed)])]}
+    end
+  end
+
+  defp branch(l, test, yes, no) do
+    {:case, l, test, [clause(l, [atom(l, true)], yes), clause(l, [atom(l, false)], no)]}
+  end
+
+  # Use native case clauses up to the next guarded arm. Its suffix is a
+  # shared continuation for both pattern mismatch and a false guard. Unlike
+  # Erlang guards, an ordinary expression here may call helpers and fault.
+  defp cases({:var, l, _} = subject, arms) do
+    {plain, guarded} = Enum.split_while(arms, fn {_, guard, _} -> is_nil(guard) end)
+    clauses = Enum.map(plain, fn {p, _, body} -> clause(p.line, [emit(p)], emit(body)) end)
+
+    case guarded do
+      [] ->
+        {:case, l, subject, clauses}
+
+      [{pat, guard, body} | rest] ->
+        next = var(l, "Next#{elem(pat.span, 0)}")
+        continuation = {:fun, l, {:clauses, [clause(l, [], cases(subject, rest))]}}
+        resume = {:call, l, next, []}
+        test = branch(guard.line, emit(guard), emit(body), resume)
+        fallback = [clause(pat.line, [emit(pat)], test), clause(l, [any(l)], resume)]
+        {:block, l, [{:match, l, next, continuation}, {:case, l, subject, clauses ++ fallback}]}
+    end
+  end
+end

@@ -1,0 +1,4 @@
+#!/bin/bash
+etcdctl endpoint status -w table
+runuser -u postgres -- psql -Atc 'select pg_is_in_recovery()'
+cat /srv/run/members.* 2>/dev/null || true

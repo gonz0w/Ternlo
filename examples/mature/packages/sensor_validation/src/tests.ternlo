@@ -1,0 +1,16 @@
+module sensors.validation_tests
+import web.validation as validate
+import std.assert
+
+@test
+fn signed_temperature() {
+    let value = JObject(map { "sequence": JInt(42), "tenths": JInt(-32768) })
+    match validate.reading(value, 42) {
+        Ok(t) => assert.equal(t, -32768),
+        Err(_) => assert.fail("minimum temperature rejected"),
+    }
+    match validate.reading(value, 43) {
+        Err(_) => (),
+        Ok(_) => assert.fail("sequence mismatch accepted"),
+    }
+}

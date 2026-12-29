@@ -1,0 +1,63 @@
+module service.readings
+
+import sensors.wire as wire
+import dashboard.alerts as digest
+import std.list
+
+pub actor Latest {
+    state current: Option<wire.Reading> = None
+    on Publish(item: wire.Reading) {
+        match current {
+            None => next(Some(item)),
+            Some(old) => if item.sequence > old.sequence {
+                next(Some(item))
+            } else {
+                next(current)
+            },
+        }
+    }
+    ask Read() -> Option<wire.Reading> {
+        reply(current, current)
+    }
+}
+
+pub supervisor ServiceTree {
+    strategy: OneForOne
+    max_restarts: 5
+    within: 10s
+    capacity: 32
+    shutdown: 1s
+    child latest: Latest = Latest()
+}
+
+pub fn boot(grant: SupervisorGrant) -> ServiceTree ! CallError {
+    grant.start(ServiceTree())?
+}
+
+pub fn put(repo: ReadingRepo, seq: Int, packet: Bytes, deadline: Deadline) -> Int ! ServiceError {
+    match wire.decode(packet) {
+        Err(_) => 400,
+        Ok(item) => if item.sequence == seq {
+            repo.put_reading(seq, item.tenths, deadline)?
+        } else {
+            400
+        },
+    }
+}
+
+pub fn get(repo: ReadingRepo, seq: Int, deadline: Deadline) -> Option<Int> ! ServiceError {
+    repo.get_reading(seq, deadline)?
+}
+
+pub pure fn alert(tenths: Int) -> Bool {
+    let reading = digest.Reading(sensor: "7", degrees: tenths / 10)
+    list.length(digest.alerts([reading])) > 0
+}
+
+pub fn remote_put(client: RemoteReadings, seq: Int, tenths: Int, deadline: Deadline) -> Int ! ServiceError {
+    client.put_reading(seq, tenths, deadline)?
+}
+
+pub fn remote_get(client: RemoteReadings, seq: Int, deadline: Deadline) -> Option<Int> ! ServiceError {
+    client.get_reading(seq, deadline)?
+}

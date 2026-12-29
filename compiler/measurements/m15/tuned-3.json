@@ -1,0 +1,54 @@
+{
+  "seconds": 15.97,
+  "requests": 480,
+  "reads": {
+    "n": 384,
+    "failed": 0,
+    "attempt_errors": {
+      "ConnectionRefusedError": 4,
+      "RemoteDisconnected": 1
+    },
+    "max_gap_ms": 82.84,
+    "ms": {
+      "50": 2.164,
+      "95": 3.137,
+      "99": 3.604,
+      "100": 16.767
+    }
+  },
+  "writes": {
+    "n": 96,
+    "failed": 66,
+    "attempt_errors": {
+      "503": 63,
+      "504": 1,
+      "RemoteDisconnected": 1,
+      "ConnectionRefusedError": 1
+    },
+    "max_gap_ms": 173.53,
+    "ms": {
+      "50": 5.463,
+      "95": 7.365,
+      "99": 9.768,
+      "100": 9.768
+    }
+  },
+  "role": "primary",
+  "victim": 3,
+  "initial_primary": 3,
+  "rate": 30,
+  "offset": 5,
+  "old_boot": "93aec1c6-e92b-4100-9e5d-784c17f72915",
+  "first_write_ms": null,
+  "first_read_ms": 35.4,
+  "final_primary": 2,
+  "replayed": 66,
+  "committed_before_replay": 0,
+  "lost": 0,
+  "audit": [
+    96,
+    0
+  ],
+  "rejoin_s": 12.167,
+  "new_boot": "c3062055-ebe5-4593-8e42-a0bbf701518a"
+}

@@ -1,0 +1,110 @@
+{
+  "name": "ternlo",
+  "displayName": "Ternlo",
+  "description": "Compiler diagnostics, formatting, semantic navigation and tools for Ternlo.",
+  "version": "0.1.0",
+  "publisher": "ternlo-local",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "ternlo",
+        "extensions": [
+          ".ternlo"
+        ],
+        "aliases": [
+          "Ternlo"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ternlo",
+        "scopeName": "source.ternlo",
+        "path": "./ternlo.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[ternlo]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
+    "configuration": {
+      "title": "Ternlo",
+      "properties": {
+        "ternlo.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to compiler/bin/ternlo. Reload the window after changing."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "ternlo.check",
+        "title": "Ternlo: Check Project"
+      },
+      {
+        "command": "ternlo.test",
+        "title": "Ternlo: Test Project"
+      },
+      {
+        "command": "ternlo.docs",
+        "title": "Ternlo: Generate Offline Docs"
+      },
+      {
+        "command": "ternlo.repl",
+        "title": "Ternlo: Start REPL"
+      },
+      {
+        "command": "ternlo.build",
+        "title": "Ternlo: Build Project"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "ternlo"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "ternlo",
+        "label": "Ternlo tests",
+        "languages": [
+          "ternlo"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {}
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "ternlo",
+            "request": "launch",
+            "name": "Debug Ternlo tests"
+          }
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "activationEvents": [
+    "onDebugResolve:ternlo"
+  ]
+}

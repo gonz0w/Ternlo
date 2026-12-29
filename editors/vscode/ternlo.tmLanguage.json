@@ -1,0 +1,32 @@
+{
+  "scopeName": "source.ternlo",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.ternlo",
+      "match": "//.*$"
+    },
+    {
+      "name": "string.quoted.double.ternlo",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.ternlo"
+        }
+      ]
+    },
+    {
+      "name": "keyword.control.ternlo",
+      "match": "\\b(module|import|as|pub|async|pure|fn|type|interface|impl|opaque|actor|supervisor|let|if|else|match|for|in|loop|break|continue|use|with)\\b"
+    },
+    {
+      "name": "entity.name.type.ternlo",
+      "match": "\\b[A-Z]\\w*\\b"
+    },
+    {
+      "name": "constant.numeric.ternlo",
+      "match": "\\b\\d[\\d_]*\\b"
+    }
+  ]
+}

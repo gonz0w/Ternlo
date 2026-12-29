@@ -1,0 +1,21 @@
+module web.middleware
+import std.map
+
+pub pure fn valid_id(id: Int) -> Bool {
+    id > 0 && id <= 4294967295
+}
+
+/// Validate the route identifier before passing the database handle to the handler.
+pub pure fn positive_id(
+    key: String,
+    next_handler: fn(Database, Map<String, Int>, Json, Deadline) -> Result<(Int, Json), ServiceError>,
+) -> fn(Database, Map<String, Int>, Json, Deadline) -> Result<(Int, Json), ServiceError> {
+    (repo, params, body, deadline) => match map.get(params, key) {
+        Some(id) => if valid_id(id) {
+            next_handler(repo, params, body, deadline)
+        } else {
+            Err(ServiceError.InvalidRequest)
+        },
+        None => Err(ServiceError.InvalidRequest),
+    }
+}

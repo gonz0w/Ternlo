@@ -1,0 +1,12 @@
+module samples.unhandled
+
+type StoreError { Unavailable }
+
+fn save() -> Unit ! StoreError {
+    ()
+}
+
+fn submit() -> Unit {
+    let ignored = save()
+    ()
+}

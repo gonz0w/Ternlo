@@ -1,0 +1,194 @@
+defmodule Ternlo.LSP do
+  @moduledoc "JSON-RPC over stdio, full document sync with in-memory project overlays."
+  alias Ternlo.{Editor, Workspace}
+
+  def run do
+    :io.setopts(:standard_io, encoding: :latin1)
+    loop(%{buffers: %{}, root: nil, indexes: %{}, valid: %{}, published: %{}, shutdown: false})
+  end
+
+  defp loop(s) do
+    with n when is_integer(n) and n > 0 and n <= 8_388_608 <- headers(nil, 0),
+         body when is_binary(body) <- IO.binread(:stdio, n) do
+      state =
+        case JSON.decode(body) do
+          {:ok, %{"method" => method} = request} ->
+            request(s, method, request)
+
+          _ ->
+            send_error(nil, -32700, "Invalid JSON-RPC request")
+            s
+        end
+
+      loop(state)
+    else
+      _ -> :ok
+    end
+  end
+
+  defp headers(len, n) when n < 32 do
+    case IO.binread(:stdio, :line) do
+      line when line in ["\n", "\r\n"] ->
+        len
+
+      line when is_binary(line) ->
+        case String.split(String.trim(line), ":", parts: 2) do
+          [name, value] ->
+            if String.downcase(name) == "content-length" do
+              case Integer.parse(String.trim(value)) do
+                {size, ""} -> headers(size, n + 1)
+                _ -> nil
+              end
+            else
+              headers(len, n + 1)
+            end
+
+          _ ->
+            nil
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp headers(_, _), do: nil
+
+  defp send_message(fields) do
+    data = JSON.encode!(Map.put(fields, :jsonrpc, "2.0"))
+    IO.binwrite(:stdio, ["Content-Length: ", to_string(byte_size(data)), "\r\n\r\n", data])
+  end
+
+  defp send_error(id, code, message),
+    do: send_message(%{id: id, error: %{code: code, message: message}})
+
+  defp request(s, method, r) do
+    {value, s} = handle(method, r["params"] || %{}, s)
+    if Map.has_key?(r, "id"), do: send_message(%{id: r["id"], result: value})
+    s
+  rescue
+    _ ->
+      if r["id"], do: send_error(r["id"], -32603, "Ternlo could not process this document")
+      s
+  catch
+    {:rpc, code, message} ->
+      if r["id"], do: send_error(r["id"], code, message)
+      s
+  end
+
+  defp handle("initialize", p, s) do
+    caps = %{
+      textDocumentSync: %{openClose: true, change: 1, save: %{includeText: true}},
+      positionEncoding: "utf-16",
+      hoverProvider: true,
+      definitionProvider: true,
+      referencesProvider: true,
+      documentFormattingProvider: true,
+      documentSymbolProvider: true,
+      codeActionProvider: true,
+      completionProvider: %{triggerCharacters: ["."]},
+      renameProvider: %{prepareProvider: true},
+      semanticTokensProvider: %{
+        legend: %{tokenTypes: Editor.legend(), tokenModifiers: []},
+        full: true
+      }
+    }
+
+    root = if p["rootUri"], do: Editor.path(p["rootUri"])
+    {%{serverInfo: %{name: "Ternlo"}, capabilities: caps}, %{s | root: root}}
+  end
+
+  defp handle("exit", _, s), do: System.halt(if(s.shutdown, do: 0, else: 1))
+  defp handle("shutdown", _, s), do: {nil, %{s | shutdown: true}}
+  defp handle(_, _, %{shutdown: true}), do: throw({:rpc, -32600, "Server is shutting down"})
+
+  defp handle(method, _, s) when method in ["initialized", "$/cancelRequest", "$/setTrace"],
+    do: {nil, s}
+
+  defp handle(method, %{"textDocument" => doc} = params, s)
+       when method in ~w(textDocument/didOpen textDocument/didChange textDocument/didSave textDocument/didClose) do
+    path = Editor.path(doc["uri"])
+    root = Workspace.root(path, s.root || Path.dirname(path))
+
+    buffers =
+      case method do
+        "textDocument/didOpen" ->
+          Map.put(s.buffers, path, doc["text"])
+
+        "textDocument/didChange" ->
+          Map.put(s.buffers, path, List.last(params["contentChanges"])["text"])
+
+        "textDocument/didSave" ->
+          Map.put(s.buffers, path, params["text"] || s.buffers[path])
+
+        "textDocument/didClose" ->
+          Map.delete(s.buffers, path)
+      end
+
+    {nil, refresh(%{s | buffers: buffers}, path, root)}
+  end
+
+  defp handle("workspace/didChangeWatchedFiles", _, s) do
+    {nil,
+     Enum.reduce(Map.keys(s.buffers), s, fn p, acc ->
+       refresh(acc, p, Workspace.root(p, s.root || Path.dirname(p)))
+     end)}
+  end
+
+  defp handle(method, p, s), do: {Editor.feature(method, p, s), s}
+
+  defp refresh(s, path, root) do
+    {index, diagnostics} =
+      case analyze(root, s.buffers) do
+        {:ok, i} ->
+          {i, %{}}
+
+        {:error, file, ds} ->
+          fallback =
+            s.indexes[root] ||
+              case analyze(root, %{}) do
+                {:ok, i} -> i
+                _ -> nil
+              end
+
+          source = s.buffers[file] || Ternlo.CLI.source(file)
+          {fallback, %{file => Enum.map(ds, &Editor.diagnostic(source, &1))}}
+
+        :invalid ->
+          {s.indexes[root],
+           %{
+             path => [
+               %{
+                 severity: 1,
+                 source: "ternlo",
+                 code: "S9001",
+                 range: Editor.range("", 0, 0),
+                 message: "Could not load project. Check schema, named SQL and file paths."
+               }
+             ]
+           }}
+      end
+
+    files = Enum.uniq([path | Map.keys(diagnostics) ++ Map.get(s.published, root, [])])
+
+    for file <- files do
+      send_message(%{
+        method: "textDocument/publishDiagnostics",
+        params: %{uri: Editor.uri(file), diagnostics: Map.get(diagnostics, file, [])}
+      })
+    end
+
+    %{
+      s
+      | indexes: Map.put(s.indexes, root, index),
+        valid: Map.put(s.valid, root, diagnostics == %{}),
+        published: Map.put(s.published, root, Map.keys(diagnostics))
+    }
+  end
+
+  defp analyze(root, buffers) do
+    Workspace.analyze(root, buffers)
+  rescue
+    _ -> :invalid
+  end
+end

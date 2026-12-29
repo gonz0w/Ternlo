@@ -1,0 +1,47 @@
+[
+  {
+    "series": "Before fresh-connection retry",
+    "host": 3,
+    "alerts": [
+      "read failed"
+    ]
+  },
+  {
+    "series": "Process exit detection",
+    "host": 1,
+    "alerts": [
+      "writer recovery exceeded target",
+      "no new write observed"
+    ]
+  },
+  {
+    "series": "Replication tuning",
+    "host": 3,
+    "alerts": [
+      "writer recovery exceeded target",
+      "no new write observed"
+    ]
+  },
+  {
+    "series": "Replication tuning",
+    "host": 2,
+    "alerts": [
+      "writer recovery exceeded target",
+      "no new write observed"
+    ]
+  },
+  {
+    "series": "Initial trials",
+    "host": 2,
+    "alerts": [
+      "writer recovery exceeded target"
+    ]
+  },
+  {
+    "series": "Initial trials",
+    "host": 3,
+    "alerts": [
+      "no new write observed"
+    ]
+  }
+]

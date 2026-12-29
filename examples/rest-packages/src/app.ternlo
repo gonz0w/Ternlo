@@ -1,0 +1,92 @@
+module web.app
+import web.validation as validate
+import std.sql
+import std.db
+import web.client as readings
+import web.middleware as middleware
+import std.list
+
+pure fn view(sensor: Int, row: (Int, Int)) -> Json {
+    let (sequence, tenths) = row
+    readings.encode(readings.Reading(sensor: sensor, sequence: sequence, tenths: tenths, alert: tenths >= 300))
+}
+
+pure fn one(sensor: Int, rows: List<(Int, Int)>) -> (Int, Json) {
+    match rows {
+        [] => (404, JObject(map { "error": JString("missing") })),
+        [row, .._] => (200, view(sensor, row)),
+    }
+}
+
+fn get(repo: Database, path: Map<String, Int>, body: Json, d: Deadline) -> (Int, Json) ! ServiceError {
+    let sensor = validate.param(path, "sensor")?
+    let seq = validate.param(path, "seq")?
+    one(sensor, sql.find(repo, seq, d)?)
+}
+
+fn history(repo: Database, path: Map<String, Int>, body: Json, d: Deadline) -> (Int, Json) ! ServiceError {
+    let sensor = validate.param(path, "sensor")?
+    let rows = sql.history(repo, d)?
+    (200, JArray([for row in rows => view(sensor, row)]))
+}
+
+fn latest(repo: Database, path: Map<String, Int>, body: Json, d: Deadline) -> (Int, Json) ! ServiceError {
+    let sensor = validate.param(path, "sensor")?
+    one(sensor, sql.latest(repo, d)?)
+}
+
+fn events(repo: Database, path: Map<String, Int>, body: Json, d: Deadline) -> (Int, Json) ! ServiceError {
+    let rows = sql.events(repo, d)?
+    (200, JArray([for (seq, alert, label) in rows => JObject(map {
+        "sequence": JInt(seq), "alert": JBool(alert),
+        "label": match label { Some(text) => JString(text), None => JNull },
+    })]))
+}
+
+fn save(tx: Database, sensor: Int, seq: Int, t: Int, d: Deadline) -> (Int, Json) ! ServiceError {
+    let inserted = sql.store(tx, seq, t, d)?
+    match inserted {
+        [] => match sql.find(tx, seq, d)? {
+            [(_, previous)] => if previous == t {
+                (204, JNull)
+            } else {
+                (409, JObject(map { "error": JString("conflict") }))
+            },
+            _ => Err(ServiceError.Unavailable)?,
+        },
+        [_, .._] => {
+            let alert = t >= 300
+            let label = if alert { Some("high") } else { None }
+            let audit = sql.record_event(tx, seq, alert, label, d)?
+            if list.length(audit) == 1 {
+                (201, view(sensor, (seq, t)))
+            } else {
+                Err(ServiceError.Unavailable)?
+            }
+        },
+    }
+}
+
+fn put(repo: Database, path: Map<String, Int>, body: Json, d: Deadline) -> (Int, Json) ! ServiceError {
+    let sensor = validate.param(path, "sensor")?
+    let seq = validate.param(path, "seq")?
+    let t = validate.reading(body, seq)?
+    db.transaction(repo, tx => save(tx, sensor, seq, t, d), d)?
+}
+
+pub pure fn routes() -> List<(String, String, String, fn(Database, Map<String, Int>, Json, Deadline) -> Result<(Int, Json), ServiceError>)> {
+    [
+        ("GET", r"/sensors/{sensor}/readings/{seq}", "read", middleware.positive_id("sensor", get)),
+        ("PUT", r"/sensors/{sensor}/readings/{seq}", "write", middleware.positive_id("sensor", put)),
+        ("GET", r"/sensors/{sensor}/readings", "read", middleware.positive_id("sensor", history)),
+        ("GET", r"/sensors/{sensor}/latest", "read", middleware.positive_id("sensor", latest)),
+        ("GET", r"/sensors/{sensor}/events", "read", middleware.positive_id("sensor", events)),
+    ]
+}
+
+pub fn probe(client: HttpClient, d: Deadline) -> (Int, Json) ! ServiceError {
+    match readings.latest(client, 7, d)? {
+        Some(r) => (200, readings.encode(r)),
+        None => (404, JNull),
+    }
+}

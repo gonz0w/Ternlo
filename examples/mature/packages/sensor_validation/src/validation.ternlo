@@ -1,0 +1,38 @@
+module web.validation
+import std.map
+import std.json
+
+pub pure fn field(value: Json, key: String) -> Option<Int> {
+    match json.object(value) {
+        None => None,
+        Some(fields) => match map.get(fields, key) {
+            None => None,
+            Some(item) => json.integer(item),
+        },
+    }
+}
+
+/// Check the sequence and signed 16-bit temperature of a reading.
+pub pure fn reading(body: Json, sequence: Int) -> Result<Int, ServiceError> {
+    let size = match json.object(body) {
+        None => 0,
+        Some(fields) => map.size(fields),
+    }
+    let pair = (field(body, "sequence"), field(body, "tenths"))
+    match pair {
+        (Some(n), Some(t)) => if size == 2 && n == sequence && t >= -32768 && t <= 32767 {
+            Ok(t)
+        } else {
+            Err(ServiceError.InvalidRequest)
+        },
+        (None, _) => Err(ServiceError.InvalidRequest),
+        (Some(_), None) => Err(ServiceError.InvalidRequest),
+    }
+}
+
+pub pure fn param(params: Map<String, Int>, key: String) -> Result<Int, ServiceError> {
+    match map.get(params, key) {
+        Some(n) => if n <= 4294967295 { Ok(n) } else { Err(ServiceError.InvalidRequest) },
+        None => Err(ServiceError.InvalidRequest),
+    }
+}

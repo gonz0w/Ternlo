@@ -1,0 +1,417 @@
+{
+  "schema": "wh18_02d9ef8341b1",
+  "commands": [
+    {
+      "key": 11,
+      "worker": 1,
+      "result": 105,
+      "phase": "done"
+    },
+    {
+      "key": 12,
+      "worker": 1,
+      "result": 57,
+      "phase": "compensated"
+    }
+  ],
+  "cold_restore": [
+    {
+      "owner": 1,
+      "tail": 1,
+      "available": 57,
+      "held": 0,
+      "snapshot": 9
+    },
+    {
+      "owner": 2,
+      "tail": 2,
+      "available": 106,
+      "held": 0,
+      "snapshot": 0
+    },
+    {
+      "owner": 3,
+      "tail": 1,
+      "available": 98,
+      "held": 0,
+      "snapshot": 0
+    }
+  ],
+  "redelivery_receipts": 1,
+  "interrupted_credit": {
+    "version": 1,
+    "balance": 105,
+    "key": 11
+  },
+  "transfer": [
+    "credit|1",
+    "debit|2",
+    "release|1"
+  ],
+  "final": [
+    {
+      "owner": 1,
+      "tail": 0,
+      "available": 57,
+      "held": 0,
+      "snapshot": 12
+    },
+    {
+      "owner": 2,
+      "tail": 1,
+      "available": 99,
+      "held": 0,
+      "snapshot": 3
+    },
+    {
+      "owner": 3,
+      "tail": 2,
+      "available": 105,
+      "held": 0,
+      "snapshot": 0
+    }
+  ],
+  "replicas": 3,
+  "audit": {
+    "events": [
+      {
+        "depot": 1,
+        "seq": 1,
+        "key": 1,
+        "phase": "debit",
+        "delta": -10,
+        "hold_delta": 0,
+        "worker": 1,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 2,
+        "key": 2,
+        "phase": "debit",
+        "delta": -5,
+        "hold_delta": 0,
+        "worker": 1,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 3,
+        "key": 3,
+        "phase": "debit",
+        "delta": -5,
+        "hold_delta": 0,
+        "worker": 1,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 4,
+        "key": 4,
+        "phase": "debit",
+        "delta": -5,
+        "hold_delta": 0,
+        "worker": 1,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 5,
+        "key": 5,
+        "phase": "debit",
+        "delta": -5,
+        "hold_delta": 0,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 6,
+        "key": 6,
+        "phase": "debit",
+        "delta": -10,
+        "hold_delta": 10,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 7,
+        "key": 6,
+        "phase": "release",
+        "delta": 0,
+        "hold_delta": -10,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 8,
+        "key": 7,
+        "phase": "debit",
+        "delta": -20,
+        "hold_delta": 20,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 9,
+        "key": 7,
+        "phase": "refund",
+        "delta": 20,
+        "hold_delta": -20,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 1,
+        "seq": 10,
+        "key": 8,
+        "phase": "debit",
+        "delta": -3,
+        "hold_delta": 0,
+        "worker": 1,
+        "format": 2
+      },
+      {
+        "depot": 1,
+        "seq": 11,
+        "key": 12,
+        "phase": "debit",
+        "delta": -20,
+        "hold_delta": 20,
+        "worker": 1,
+        "format": 2
+      },
+      {
+        "depot": 1,
+        "seq": 12,
+        "key": 12,
+        "phase": "refund",
+        "delta": 20,
+        "hold_delta": -20,
+        "worker": 1,
+        "format": 2
+      },
+      {
+        "depot": 2,
+        "seq": 1,
+        "key": 6,
+        "phase": "credit",
+        "delta": 10,
+        "hold_delta": 0,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 2,
+        "seq": 2,
+        "key": 9,
+        "phase": "debit",
+        "delta": -4,
+        "hold_delta": 0,
+        "worker": 2,
+        "format": 1
+      },
+      {
+        "depot": 2,
+        "seq": 3,
+        "key": 11,
+        "phase": "debit",
+        "delta": -7,
+        "hold_delta": 7,
+        "worker": 2,
+        "format": 2
+      },
+      {
+        "depot": 2,
+        "seq": 4,
+        "key": 11,
+        "phase": "release",
+        "delta": 0,
+        "hold_delta": -7,
+        "worker": 1,
+        "format": 2
+      },
+      {
+        "depot": 3,
+        "seq": 1,
+        "key": 10,
+        "phase": "debit",
+        "delta": -2,
+        "hold_delta": 0,
+        "worker": 3,
+        "format": 2
+      },
+      {
+        "depot": 3,
+        "seq": 2,
+        "key": 11,
+        "phase": "credit",
+        "delta": 7,
+        "hold_delta": 0,
+        "worker": 1,
+        "format": 2
+      }
+    ],
+    "commands": [
+      [
+        1,
+        "done",
+        90,
+        1
+      ],
+      [
+        2,
+        "done",
+        85,
+        1
+      ],
+      [
+        3,
+        "done",
+        80,
+        1
+      ],
+      [
+        4,
+        "done",
+        75,
+        1
+      ],
+      [
+        5,
+        "done",
+        70,
+        2
+      ],
+      [
+        6,
+        "done",
+        110,
+        2
+      ],
+      [
+        7,
+        "compensated",
+        60,
+        2
+      ],
+      [
+        8,
+        "done",
+        57,
+        1
+      ],
+      [
+        9,
+        "done",
+        106,
+        2
+      ],
+      [
+        10,
+        "done",
+        98,
+        3
+      ],
+      [
+        11,
+        "done",
+        105,
+        1
+      ],
+      [
+        12,
+        "compensated",
+        57,
+        1
+      ]
+    ],
+    "receipts": [
+      {
+        "key": 1,
+        "outcome": "done",
+        "consumer": 1
+      },
+      {
+        "key": 2,
+        "outcome": "done",
+        "consumer": 1
+      },
+      {
+        "key": 3,
+        "outcome": "done",
+        "consumer": 1
+      },
+      {
+        "key": 4,
+        "outcome": "done",
+        "consumer": 1
+      },
+      {
+        "key": 5,
+        "outcome": "done",
+        "consumer": 2
+      },
+      {
+        "key": 6,
+        "outcome": "done",
+        "consumer": 2
+      },
+      {
+        "key": 7,
+        "outcome": "compensated",
+        "consumer": 3
+      },
+      {
+        "key": 8,
+        "outcome": "done",
+        "consumer": 1
+      },
+      {
+        "key": 9,
+        "outcome": "done",
+        "consumer": 2
+      },
+      {
+        "key": 10,
+        "outcome": "done",
+        "consumer": 3
+      },
+      {
+        "key": 11,
+        "outcome": "done",
+        "consumer": 1
+      },
+      {
+        "key": 12,
+        "outcome": "compensated",
+        "consumer": 1
+      }
+    ],
+    "snapshots": [
+      {
+        "depot": 1,
+        "seq": 12,
+        "available": 57,
+        "held": 0
+      },
+      {
+        "depot": 2,
+        "seq": 3,
+        "available": 99,
+        "held": 7
+      },
+      {
+        "depot": 3,
+        "seq": 0,
+        "available": 100,
+        "held": 0
+      }
+    ],
+    "pending": 0
+  },
+  "teardown": true
+}

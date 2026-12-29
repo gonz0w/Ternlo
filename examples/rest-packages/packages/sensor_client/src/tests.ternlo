@@ -1,0 +1,17 @@
+module sensors.client_tests
+import web.client as client
+import std.assert
+
+@test
+fn verify_sensor_identity() {
+    let reading = client.Reading(sensor: 9, sequence: 42, tenths: 300, alert: true)
+    let value = client.encode(reading)
+    match client.decode(value, 9) {
+        Ok(r) => assert.equal(r.alert, true),
+        Err(_) => assert.fail("boundary reading rejected"),
+    }
+    match client.decode(value, 7) {
+        Err(_) => (),
+        Ok(_) => assert.fail("wrong sensor accepted"),
+    }
+}

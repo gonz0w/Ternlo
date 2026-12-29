@@ -1,0 +1,21 @@
+module core.numbers
+import std.decimal
+import std.assert
+
+pub pure fn cost(quantity: Decimal, price: Decimal) -> Decimal {
+    quantity * price
+}
+
+@test
+fn numeric_types() {
+    assert.equal(3.0 / 2.0, 1.5)
+    assert.equal(3 / 2, 1)
+    assert.equal(0.10d + 0.20d, 0.3d)
+    assert.equal(decimal.scale(cost(2.0d, 1.50d)), 3)
+    assert.equal(cost(2.0d, 1.50d), 3.00d)
+    assert.equal([1.0d, 2.0d], [1.00d, 2.00d])
+    assert.equal(-2.00d < -1.0d, true)
+    assert.equal(decimal.divide(1.0d, 8.0d, 2, "half_even"), Some(0.12d))
+    assert.equal(decimal.divide(-3.0d, 8.0d, 2, "half_even"), Some(-0.38d))
+    assert.equal(decimal.divide(1.0d, 0.0d, 2, "toward_zero"), None)
+}

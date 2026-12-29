@@ -1,0 +1,66 @@
+module core.monitor
+import core.model as model
+import std.assert
+import std.list
+
+type Event {
+    id: Int,
+}
+
+impl model.Sequenced for Event {
+    pure fn sequence_of(self: Self) -> Int { self.id }
+}
+
+@test
+fn dispatch() {
+    let a = model.Reading(sequence: 41, payload: "cold")
+    let b = model.Reading(sequence: 42, payload: "warm")
+    assert.equal(model.choose(a, b).payload, "warm")
+    assert.equal(b |> model.Sequenced.sequence_of(), 42)
+    let f = model.newest
+    assert.equal(f(Event(id: 9), Event(id: 2)).id, 9)
+    assert.equal(list.map([a,b], model.Sequenced.sequence_of), [41,42])
+}
+
+interface Labeled {
+    pure fn label(self: Self) -> String
+    pure fn reset(self: Self) -> Self
+}
+
+impl Labeled for Event {
+    pure fn label(self: Self) -> String { "event {self.id}" }
+    pure fn reset(self: Self) -> Self { Event(..self, id: 0) }
+}
+
+pure fn describe<T: Labeled + model.Sequenced + Sendable>(item: T) -> (String, Int) {
+    (Labeled.label(item), model.Sequenced.sequence_of(Labeled.reset(item)))
+}
+
+@test
+fn records() {
+    let (name, initial) = describe(Event(id: 42))
+    assert.equal(name, "event 42")
+    assert.equal(initial, 0)
+    let a = model.Reading(sequence: 1, payload: "ok")
+    let b = model.Reading(..a, sequence: 2)
+    let model.Reading(payload: value, ..) = b
+    assert.equal(a.sequence, 1)
+    assert.equal(b.sequence, 2)
+    assert.equal(value, "ok")
+    let n = match model.sensor(7) {
+        Some(id) => model.number(id),
+        None => 0,
+    }
+    assert.equal(n, 7)
+    let byte: Byte = 255
+    assert.equal(byte.value(), 255)
+    assert.equal(Byte.parse(256), None)
+}
+
+@test
+fn generic_interface() {
+    let sample = model.Reading(sequence: 42, payload: "warm")
+    assert.equal(model.sample(sample), (42, "warm"))
+    let value = model.Payload.read(sample)
+    assert.equal(value, "warm")
+}

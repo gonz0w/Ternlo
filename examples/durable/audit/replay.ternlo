@@ -1,0 +1,12 @@
+module warehouse.audit
+import std.journal
+
+pure fn advance(state: (Int, Int), event: (Int, Int)) -> (Int, Int) {
+    let (available, held) = state
+    let (delta, hold_delta) = event
+    (available + delta, held + hold_delta)
+}
+
+pub pure fn recover(snapshot: (Int, (Int, Int)), events: List<(Int, (Int, Int))>, expected: Int) -> Option<(Int, Int)> {
+    journal.replay(snapshot, events, expected, advance)
+}

@@ -1,0 +1,18 @@
+module samples.errors
+
+pub type Error { Invalid, Failed }
+type Other { Unrelated }
+
+pub fn read(raw: Bytes) -> Int ! Error {
+    let n: Int = (raw |> decode())?
+    save(n)?
+    n
+}
+
+pure fn decode(raw: Bytes) -> Int ! Error {
+    1
+}
+
+fn save(n: Int) -> Unit ! Error {
+    ()
+}

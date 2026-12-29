@@ -1,0 +1,2 @@
+module bad
+fn f(b) { match b { <<..r, v:u8>> => r } }

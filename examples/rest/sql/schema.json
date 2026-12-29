@@ -1,0 +1,4 @@
+{"scope":["tenant_id","sensor_id"],"tables":{
+  "readings":{"key":["tenant_id","sensor_id","sequence"],"columns":{"tenant_id":"bigint","sensor_id":"bigint","sequence":"bigint","tenths":"smallint"}},
+  "events":{"key":["tenant_id","sensor_id","sequence"],"columns":{"tenant_id":"bigint","sensor_id":"bigint","sequence":"bigint","alert":"boolean","label":"text?"}}
+}}

@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+mount -t proc proc /proc || :
+mount -t sysfs sysfs /sys || :
+mount -t devtmpfs dev /dev || :
+mount -t tmpfs tmpfs /run
+mkdir -p /run/sshd /run/postgresql
+chown postgres:postgres /run/postgresql
+tar -xf /dev/vdb -C /seed
+exec /bin/bash /seed/start

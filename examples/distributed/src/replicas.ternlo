@@ -1,0 +1,106 @@
+module distributed.replicas
+
+import std.map
+import std.set
+import std.assert
+
+// Each independent writer owns a durable, unique replica identifier.
+pub opaque type Counter {
+    positive: Map<String, Int>,
+    negative: Map<String, Int>,
+}
+
+pub pure fn counter() -> Counter {
+    Counter(positive: map {}, negative: map {})
+}
+
+pure fn component(m: Map<String, Int>, id: String) -> Int {
+    match map.get(m, id) {
+        Some(n) => n,
+        None => 0,
+    }
+}
+
+pub pure fn add(c: Counter, id: String, delta: Int) -> Counter {
+    if delta < 0 {
+        Counter(positive: c.positive, negative: map.put(c.negative, id, component(c.negative, id) - delta))
+    } else {
+        Counter(positive: map.put(c.positive, id, component(c.positive, id) + delta), negative: c.negative)
+    }
+}
+
+pure fn maxima(a: Map<String, Int>, b: Map<String, Int>, keys: List<String>) -> Map<String, Int> {
+    match keys {
+        [] => a,
+        [id, ..rest] => {
+            let next = if component(b, id) > component(a, id) {
+                map.put(a, id, component(b, id))
+            } else { a }
+            maxima(next, b, rest)
+        },
+    }
+}
+
+pub pure fn merge(a: Counter, b: Counter) -> Counter {
+    Counter(
+        positive: maxima(a.positive, b.positive, map.keys(b.positive)),
+        negative: maxima(a.negative, b.negative, map.keys(b.negative)),
+    )
+}
+
+pure fn sum(xs: List<Int>, acc: Int) -> Int {
+    match xs {
+        [] => acc,
+        [head, ..rest] => sum(rest, acc + head),
+    }
+}
+
+pub pure fn value(c: Counter) -> Int {
+    sum(map.values(c.positive), 0) - sum(map.values(c.negative), 0)
+}
+
+// Two-phase set. Once removed, an element stays removed on every replica.
+pub opaque type Membership {
+    present: Set<Int>,
+    removed: Set<Int>,
+}
+
+pub pure fn singleton(item: Int) -> Membership {
+    Membership(present: set { item }, removed: set {})
+}
+
+pub pure fn include(m: Membership, item: Int) -> Membership {
+    Membership(present: set.insert(m.present, item), removed: m.removed)
+}
+
+pub pure fn retire(m: Membership, item: Int) -> Membership {
+    Membership(present: m.present, removed: set.insert(m.removed, item))
+}
+
+pub pure fn join(a: Membership, b: Membership) -> Membership {
+    Membership(present: set.union(a.present, b.present), removed: set.union(a.removed, b.removed))
+}
+
+pub pure fn members(m: Membership) -> Set<Int> {
+    set.difference(m.present, m.removed)
+}
+
+@test
+fn convergence() {
+    let a = add(counter(), "a", 4)
+    let b = add(counter(), "b", -2)
+    let c = add(a, "a", 1)
+    assert.equal(value(merge(a, a)), value(a))
+    assert.equal(value(merge(b, c)), value(merge(c, b)))
+    assert.equal(value(merge(merge(a, b), c)), value(merge(a, merge(b, c))))
+    assert.equal(value(merge(merge(a, b), c)), 3)
+}
+
+@test
+fn tombstones() {
+    let old = singleton(7)
+    let removed = retire(old, 7)
+    let other = include(old, 8)
+    assert.equal(members(join(other, removed)), members(join(removed, other)))
+    assert.equal(members(join(old, join(removed, other))), set { 8 })
+}

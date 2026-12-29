@@ -1,0 +1,43 @@
+{
+  "hosts": [
+    {
+      "host": 1,
+      "protocol": "h2",
+      "rows": 50,
+      "summary": {
+        "alerts": 11,
+        "normal": 5
+      },
+      "scope_denial": 403
+    },
+    {
+      "host": 2,
+      "protocol": "h2",
+      "rows": 50,
+      "summary": {
+        "alerts": 11,
+        "normal": 5
+      },
+      "scope_denial": 403
+    },
+    {
+      "host": 3,
+      "protocol": "h2",
+      "rows": 50,
+      "summary": {
+        "alerts": 11,
+        "normal": 5
+      },
+      "scope_denial": 403
+    }
+  ],
+  "writes": [
+    "201",
+    "201",
+    "201"
+  ],
+  "audit": [
+    3,
+    0
+  ]
+}

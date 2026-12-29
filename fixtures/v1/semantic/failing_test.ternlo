@@ -1,0 +1,8 @@
+module demo.failure
+
+import std.assert
+
+@test
+fn mismatch() -> Unit {
+    assert.equal(1, 2)
+}

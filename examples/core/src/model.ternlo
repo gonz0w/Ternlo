@@ -1,0 +1,52 @@
+module core.model
+
+pub interface Sequenced {
+    pure fn sequence_of(self: Self) -> Int
+}
+
+pub type Reading<T> {
+    sequence: Int,
+    payload: T,
+}
+
+impl<T> Sequenced for Reading<T> {
+    pure fn sequence_of(self: Self) -> Int {
+        self.sequence
+    }
+}
+
+pub pure fn newest<T: Sequenced>(left: T, right: T) -> T {
+    if Sequenced.sequence_of(right) > Sequenced.sequence_of(left) {
+        right
+    } else {
+        left
+    }
+}
+
+pub pure fn choose<T: Sequenced + Sendable>(left: T, right: T) -> T {
+    newest(left, right)
+}
+
+pub opaque type SensorId {
+    number: Int,
+}
+
+pub pure fn sensor(n: Int) -> Option<SensorId> {
+    if n > 0 { Some(SensorId(number: n)) } else { None }
+}
+
+pub pure fn number(id: SensorId) -> Int {
+    id.number
+}
+
+pub interface Payload<A> {
+    pure fn read(self: Self) -> A
+}
+
+impl<T> Payload<T> for Reading<T> {
+    pure fn read(self: Self) -> T { self.payload }
+}
+
+pub pure fn sample<A, R: Payload<A> + Sequenced>(reading: R) -> (Int, A) {
+    (Sequenced.sequence_of(reading), Payload.read(reading))
+}

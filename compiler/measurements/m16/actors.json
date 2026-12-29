@@ -1,0 +1,41 @@
+{
+  "probes": [
+    {
+      "host": 1,
+      "owner": 2,
+      "sensor": 7,
+      "sequence": 308575,
+      "statuses": [
+        201,
+        204,
+        409
+      ]
+    },
+    {
+      "host": 2,
+      "owner": 3,
+      "sensor": 8,
+      "sequence": 308576,
+      "statuses": [
+        201,
+        204,
+        409
+      ]
+    },
+    {
+      "host": 3,
+      "owner": 1,
+      "sensor": 9,
+      "sequence": 308577,
+      "statuses": [
+        201,
+        204,
+        409
+      ]
+    }
+  ],
+  "audit": [
+    3,
+    0
+  ]
+}

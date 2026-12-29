@@ -1,0 +1,2 @@
+module bad
+fn f(b) { match b { <<v:i16>> => v } }

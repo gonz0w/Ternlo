@@ -1,0 +1,2 @@
+module bad
+const value: Int = 1

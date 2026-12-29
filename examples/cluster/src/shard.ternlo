@@ -1,0 +1,30 @@
+module web.shard
+
+// Only the decision is durable. Counters belong to this actor incarnation.
+pub actor Classifier {
+    state decisions: Int = 0
+
+    ask Classify(sensor: Int, sequence: Int, tenths: Int) -> Bool {
+        let count = if decisions == 4294967295 { 0 } else { decisions + 1 }
+        reply(tenths >= 300, count)
+    }
+}
+
+pub supervisor ShardTree {
+    strategy: OneForOne
+    max_restarts: 3
+    within: 10s
+    capacity: 32
+    shutdown: 1s
+
+    child classifier: Classifier = Classifier()
+}
+
+pub fn boot(grant: SupervisorGrant) -> ShardTree ! CallError {
+    grant.start(ShardTree())?
+}
+
+pub fn classify(tree: ShardTree, sensor: Int, sequence: Int, tenths: Int, deadline: Deadline) -> Bool ! CallError {
+    let worker = tree.resolve(classifier)?
+    worker.ask(Classify(sensor, sequence, tenths), deadline)?
+}

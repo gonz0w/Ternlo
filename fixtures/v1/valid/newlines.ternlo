@@ -1,0 +1,11 @@
+module samples.newlines
+fn run(map) {
+    match map {
+        Some(item) => {
+            let x = item
+                .value
+            x
+        },
+        None => 0,
+    }
+}

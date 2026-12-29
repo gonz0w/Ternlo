@@ -1,0 +1,16 @@
+module dashboard.alerts
+
+const DEFAULT_LIMIT: Int = 30
+
+@derive(Equal)
+pub type Reading {
+    sensor: String,
+    degrees: Int,
+}
+
+pub pure fn alerts(
+    readings: List<Reading>,
+    limit: Int = DEFAULT_LIMIT,
+) -> List<String> {
+    [for r in readings if r.degrees >= limit => "{r.sensor}: {r.degrees} C"]
+}

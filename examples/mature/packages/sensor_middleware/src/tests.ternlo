@@ -1,0 +1,11 @@
+module sensors.middleware_tests
+import web.middleware as middleware
+import std.assert
+
+@test
+fn identifier_bounds() {
+    assert.equal(middleware.valid_id(0), false)
+    assert.equal(middleware.valid_id(1), true)
+    assert.equal(middleware.valid_id(4294967295), true)
+    assert.equal(middleware.valid_id(4294967296), false)
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "host": 1,
+    "owner": 2,
+    "early": [
+      {
+        "value": 89
+      }
+    ],
+    "final": [
+      {
+        "value": [
+          89,
+          100
+        ]
+      },
+      {
+        "value": -1
+      }
+    ]
+  },
+  {
+    "host": 2,
+    "owner": 3,
+    "early": [
+      {
+        "value": 88
+      }
+    ],
+    "final": [
+      {
+        "value": [
+          88,
+          100
+        ]
+      },
+      {
+        "value": -1
+      }
+    ]
+  },
+  {
+    "host": 3,
+    "owner": 1,
+    "early": [
+      {
+        "value": 87
+      }
+    ],
+    "final": [
+      {
+        "value": [
+          87,
+          89
+        ]
+      },
+      {
+        "value": -1
+      }
+    ]
+  }
+]

@@ -1,0 +1,52 @@
+module warehouse.ledger
+import std.assert
+
+pub pure fn revision() -> Int { 1 }
+
+// input is (available, capacity held for possible refunds, signed change)
+pub pure fn transition(input: (Int, Int, Int)) -> (Bool, Int) {
+    let (available, held, change) = input
+    let updated = available + change
+    if updated < 0 || updated + held > 120 {
+        (false, available)
+    } else {
+        (true, updated)
+    }
+}
+
+pub actor Inventory {
+    state decisions: Int = 0
+    ask Apply(input: (Int, Int, Int)) -> (Bool, Int) {
+        reply(transition(input), decisions + 1)
+    }
+}
+
+pub supervisor Depot {
+    strategy: OneForOne
+    max_restarts: 3
+    within: 10s
+    capacity: 32
+    shutdown: 1s
+    child stock: Inventory = Inventory()
+}
+
+pub fn boot(grant: SupervisorGrant) -> Depot ! CallError {
+    grant.start(Depot())?
+}
+
+pub fn preview(peer: Remote<Inventory>, input: (Int, Int, Int), d: Deadline) -> (Bool, Int) ! CallError {
+    peer.ask(Apply(input), d)?
+}
+
+pub fn decide(tree: Depot, input: (Int, Int, Int), d: Deadline) -> (Bool, Int) ! CallError {
+    let stock = tree.resolve(stock)?
+    stock.ask(Apply(input), d)?
+}
+
+@test
+fn limits() {
+    assert.equal(transition((100, 0, -100)), (true, 0))
+    assert.equal(transition((100, 0, -101)), (false, 100))
+    assert.equal(transition((100, 10, 11)), (false, 100))
+    assert.equal(transition((100, 10, 10)), (true, 110))
+}

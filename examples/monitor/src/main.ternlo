@@ -1,0 +1,53 @@
+module monitor.app
+
+import monitor.cache.{SensorTree, LatestReading}
+import sensors.wire as wire
+import dashboard.alerts as digest
+import std.list
+
+pub fn publish(cache: LatestReading, packet: Bytes) -> Bool ! CallError {
+    match wire.decode(packet) {
+        Ok(item) => {
+            cache.send(Publish(item))?
+            true
+        },
+        Err(_) => false,
+    }
+}
+
+fn submit(output: Output, cache: LatestReading, packet: Bytes) -> Unit ! CallError {
+    if !publish(cache, packet)? {
+        output.line("Rejected invalid sensor frame")?
+    }
+}
+
+fn report(output: Output, sensor: String, reading: Option<wire.Reading>) -> Unit ! CallError {
+    match reading {
+        None => output.line("{sensor} has no reading")?,
+        Some(item) => {
+            let sample = digest.Reading(sensor: sensor, degrees: item.tenths / 10)
+            match list.first(digest.alerts([sample])) {
+                Some(line) => output.line("{line} (sequence {item.sequence})")?,
+                None => (),
+            }
+        },
+    }
+}
+
+pub fn main(grants: Grants) -> Unit ! CallError {
+    let tree = grants.supervisor.start(SensorTree())?
+    let west = tree.resolve(west)?
+    let east = tree.resolve(east)?
+
+    // Two independent workers. The older west frame must not overwrite 8.
+    submit(grants.output, west, bytes[1, 0, 0, 0, 8, 1, 44])?
+    submit(grants.output, east, bytes[1, 0, 0, 0, 9, 1, 84])?
+    submit(grants.output, west, bytes[1, 0, 0, 0, 3, 1, 34])?
+
+    let deadline = Deadline.after_ms(1000)
+    let w = west.ask(Read(), deadline)?
+    let e = east.ask(Read(), deadline)?
+    report(grants.output, "west", w)?
+    report(grants.output, "east", e)?
+    tree.close()?
+}

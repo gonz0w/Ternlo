@@ -1,0 +1,37 @@
+module core.dashboard
+
+import core.model.{Reading, choose, sample}
+import std.list
+import std.map
+import std.set
+import std.vector
+
+pure fn store(
+    history: Map<String, Reading<Int>>,
+    row: (String, Int, Int),
+) -> Map<String, Reading<Int>> {
+    let (sensor, sequence, tenths) = row
+    let incoming = Reading(sequence: sequence, payload: tenths)
+    let latest = match map.get(history, sensor) {
+        None => incoming,
+        Some(previous) => choose(previous, incoming),
+    }
+    map.put(history, sensor, latest)
+}
+
+pub pure fn report(rows: List<(String, Int, Int)>) -> (Int, List<(String, Int, Int)>) {
+    let empty: Map<String, Reading<Int>> = map {}
+    let latest = list.fold(rows, empty, store)
+    let names = set.from_list(map.keys(latest))
+    let order = vector.from_list(["west", "east"])
+    let alerts = [for name in order if set.contains(names, name) => {
+        match map.get(latest, name) {
+            Some(reading) => {
+                let (sequence, tenths) = sample(reading)
+                (name, sequence, tenths)
+            },
+            None => (name, 0, 0),
+        }
+    }]
+    (map.size(latest), [for (name, seq, value) in alerts if value >= 300 => (name, seq, value)])
+}

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Clean build directories are necessary to detect extra files and compare inventories.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p _build/m12
+out=$(mktemp -d "$PWD/_build/m12/ci.XXXXXX")
+root=../examples/rest-packages
+mix format --check-formatted
+mix compile --warnings-as-errors
+if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
+  mix test --warnings-as-errors --include linux_worker
+else
+  mix test --warnings-as-errors
+fi
+bin/ternlo format --check "$root"
+TERNLO_APPROVED_LOCK="${M12_LOCK:-39f516ad6d38519a7caff95f17ee2de3b4f2a757f9b07e7ccb4ed1e78c5bd3a7}" bin/ternlo pkg audit "$root"
+bin/ternlo test "$root"
+bin/ternlo build --jobs 4 --cache "$out/cache" --out "$out/beam" "$root"
+bin/ternlo build --jobs 4 --cache "$out/cache" --out "$out/warm" "$root"
+diff -r "$out/beam" "$out/warm"
+bin/ternlo verify "$root" "$out/beam"
+bin/ternlo release "$root" "$out/release"
+bin/ternlo release "$root" "$out/rebuilt"
+cmp "$out/release/SHA256SUMS" "$out/rebuilt/SHA256SUMS"
+bin/ternlo release --verify "$root" "$out/release"
+cmp "$root/ternlo.lock" "$out/release/ebin/packages.lock"
+python3 test/tools/lsp.py --packages
+python3 test/tools/registry.py
+echo "Verified CI output $out"

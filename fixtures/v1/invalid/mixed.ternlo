@@ -1,0 +1,2 @@
+module bad
+type Maybe { Some(Int), value: Int }

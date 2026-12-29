@@ -1,0 +1,5 @@
+module pkg.calibrate
+
+import pkg.bias
+
+pub pure fn run(value: Int) -> Int { bias.run(value) * 2 }

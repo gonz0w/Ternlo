@@ -1,0 +1,3 @@
+module pkg.bias
+
+pub pure fn run(value: Int) -> Int { value + 1 }

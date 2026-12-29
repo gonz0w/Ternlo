@@ -1,0 +1,37 @@
+module dashboard.main
+
+import dashboard.alerts.{Reading, alerts}
+import std.list
+import std.assert
+
+pure fn readings() -> List<Reading> {
+    [
+        Reading(sensor: "north", degrees: 29),
+        Reading(sensor: "west", degrees: 30),
+        Reading(sensor: "east", degrees: 34),
+    ]
+}
+
+pub pure fn main() -> List<String> {
+    alerts(readings())
+}
+
+pub pure fn critical() -> List<String> {
+    readings() |> alerts(limit: 34)
+}
+
+@test
+fn default_digest() -> Unit {
+    assert.equal(main(), ["west: 30 C", "east: 34 C"])
+}
+
+@test
+fn stricter_digest() -> Unit {
+    assert.equal(critical(), ["east: 34 C"])
+}
+
+@test
+fn measurements() -> Unit {
+    assert.equal(list.map(readings(), .degrees), [29, 30, 34])
+    assert.equal(alerts([]), [])
+}

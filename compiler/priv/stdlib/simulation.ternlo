@@ -1,0 +1,19 @@
+module std.simulation
+import std.list
+
+/// Run a pure actor model with a one-based dropped, repeated or restart event.
+pub pure fn replay<S, E>(events: List<E>, initial: S, step: pure fn(S, E) -> S, drop_at: Int = 0, repeat_at: Int = 0, restart_at: Int = 0) -> S {
+    let result = list.fold(events, (1, initial), (pair, event) => {
+        let (index, state) = pair
+        let before = if index == restart_at { initial } else { state }
+        let after = if index == drop_at {
+            before
+        } else {
+            let once = step(before, event)
+            if index == repeat_at { step(once, event) } else { once }
+        }
+        (index + 1, after)
+    })
+    let (n, value) = result
+    value
+}
