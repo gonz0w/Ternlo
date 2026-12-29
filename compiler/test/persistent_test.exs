@@ -140,9 +140,9 @@ defmodule Ternlo.PersistentTest do
   end
 
   @app Path.expand("../../examples/durable/audit", __DIR__)
-  test "check reports a persistent actor alongside its two adapters" do
+  test "check reports a persistent actor alongside its three adapters" do
     output = ExUnit.CaptureIO.capture_io(fn -> Mix.Tasks.Ternlo.Check.run([@app]) end)
-    assert output =~ "persistent.ternlo (2 functions, 1 actors, 0 supervisors)"
+    assert output =~ "persistent.ternlo (3 functions, 1 actors, 0 supervisors)"
   end
 
   test "typed warehouse cold replay agrees with each real snapshot plus tail" do

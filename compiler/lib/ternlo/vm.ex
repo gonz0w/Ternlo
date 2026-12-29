@@ -44,7 +44,8 @@ defmodule Ternlo.VM do
     end
   end
 
-  def persistent_files, do: beams([:ternlo_persistent])
+  def discovery_files, do: beams([:ternlo_discovery])
+  def persistent_files, do: beams([:ternlo_persistent, :ternlo_discovery])
   def runtime_files, do: beams([:ternlo_rt, :ternlo_resource, :ternlo_worker])
 
   def web_files,

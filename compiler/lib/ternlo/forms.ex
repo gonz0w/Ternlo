@@ -301,13 +301,13 @@ defmodule Ternlo.Forms do
           {:package_call, _} ->
             library(l, :ternlo_worker, :call, args)
 
-          {:recover, [base, events, head]} ->
+          {op, [base, events, head]} when op in [:recover, :recover_trace] ->
             {name, every} = key
 
             library(
               l,
               :ternlo_persistent,
-              :recover,
+              op,
               callbacks(l, name, every) ++ [base, events, head]
             )
 

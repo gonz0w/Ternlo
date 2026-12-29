@@ -24,6 +24,7 @@ defmodule Ternlo.Project do
                "ternlo_client",
                "ternlo_decimal",
                "ternlo_persistent",
+               "ternlo_discovery",
                "ternlo_rt",
                "ternlo_worker",
                "ternlo_resource",

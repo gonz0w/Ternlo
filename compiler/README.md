@@ -2,7 +2,7 @@
 
 See [durable mailboxes](../examples/mailbox/README.md) for lease recovery and scheduled delivery with PostgreSQL.
 
-See [persistent actors](../design/m19-persistent.md) for generated recovery adapters and OTP host integration.
+See [persistent actors](../design/m19-persistent.md) for generated recovery adapters and replay traces. See [actor discovery](../design/m19-discovery.md) for checked remote lookup and the warehouse probe.
 
 See [typed journal events](../design/m19-events.md) for the M19 JSON envelope and warehouse migration tests on BEAM.
 

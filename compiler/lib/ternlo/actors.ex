@@ -66,9 +66,13 @@ defmodule Ternlo.Actors do
     checkpoint = type(a.name, "Option", [pair.(a.type)])
     events = type(a.name, "List", [pair.(a.payload)])
 
+    recovery = [{"base", checkpoint}, {"events", events}, {"head", int}]
+    outcome = type(a.name, "Option", [a.type])
+    trace = type(a.name, "List", [pair.(type(a.name, "String", []))])
+
     for {op, token, spec, result} <- [
-          {:recover, a.name, [{"base", checkpoint}, {"events", events}, {"head", int}],
-           type(a.name, "Option", [a.type])},
+          {:recover, a.name, recovery, outcome},
+          {:recover_trace, a.event, recovery, type(a.name, "#tuple", [outcome, trace])},
           {:snapshot, a.interval, [{"version", int}, {"value", a.type}], checkpoint}
         ] do
       params =
