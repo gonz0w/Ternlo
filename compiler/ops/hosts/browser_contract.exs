@@ -73,6 +73,21 @@ defmodule Ternlo.BrowserContract do
                       }
                     ]
 
+  # Selection fixes the complete root package before reading any artifacts.
+  # Never infer a more permissive profile from the workspace contents.
+  @browser_sets [["web.app"], ["web.app", "web.helper"]]
+  @web_sets [["web.app", "web.http", "web.routes"]]
+  @modules %{
+    "web.app" => :"web.app",
+    "web.helper" => :"web.helper",
+    "web.http" => :"web.http",
+    "web.routes" => :"web.routes"
+  }
+
+  def load_feedback(root, {"browser-feedback-web-v1", digest}, :synthetic_board) do
+    load_checked(root, digest, {@feedback_export, @feedback_types}, &decision/2, @web_sets)
+  end
+
   def load_feedback(root, {"browser-feedback-v1", digest}, :synthetic_board) do
     load_checked(root, digest, {@feedback_export, @feedback_types}, &decision/2)
   end
@@ -102,12 +117,12 @@ defmodule Ternlo.BrowserContract do
 
   def load(_, _), do: {:error, :contract}
 
-  defp load_checked(root, digest, schema, validate) do
-    with {:ok, artifacts} <- verify(root, digest, schema),
+  defp load_checked(root, digest, schema, validate, sets \\ @browser_sets) do
+    with {:ok, artifacts} <- verify(root, digest, schema, sets),
          :ok <-
            :code.atomic_load(
              for a <- artifacts,
-                 do: {String.to_existing_atom(a.name), ~c"checked-browser", a.beam}
+                 do: {Map.fetch!(@modules, a.name), ~c"checked-browser", a.beam}
            ) do
       {:ok, &dispatch(&1, &2, &3, validate)}
     else
@@ -146,14 +161,14 @@ defmodule Ternlo.BrowserContract do
   defp checked(root, {"browser-v1", digest}), do: verify(root, digest, {@export, @types})
   defp checked(_, _), do: {:error, :contract}
 
-  defp verify(root, digest, schema) do
+  defp verify(root, digest, schema, sets \\ @browser_sets) do
     plan = Ecosystem.verify(root)
 
     with ^digest <- plan.digest,
          [%{origin: "root", modules: names, m: %{"capabilities" => [], "dependencies" => deps}}] <-
            Map.values(plan.all),
          true <- deps == %{} and plan.data["web_inputs"] == %{},
-         true <- names in [["web.app"], ["web.app", "web.helper"]],
+         true <- names in sets,
          true <- Enum.sort(Enum.map(plan.entries, &Imports.name(&1.checked.tree))) == names,
          true <- concrete?(plan.entries),
          {:ok, artifacts} <- Project.compile(plan.entries),
@@ -185,18 +200,14 @@ defmodule Ternlo.BrowserContract do
     name = Imports.name(entry.checked.tree)
     manifest = artifact.manifest
 
-    module =
-      case name do
-        "web.app" -> :"web.app"
-        "web.helper" -> :"web.helper"
-      end
+    module = Map.fetch!(@modules, name)
 
     with true <- artifact.name == name and manifest.module == name and manifest.format == 1,
          true <- manifest.source_sha256 == Registry.hash(entry.source),
          true <- manifest.beam_sha256 == Registry.hash(artifact.beam),
          :non_existing <- :code.which(module),
          {:ok, {^module, [exports: exports]}} <- :beam_lib.chunks(artifact.beam, [:exports]) do
-      name == "web.helper" or
+      name != "web.app" or
         (manifest.exports == [export] and manifest.types == types and
            {:handle, 2} in exports)
     else

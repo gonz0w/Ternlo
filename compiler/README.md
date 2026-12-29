@@ -134,6 +134,41 @@ All state disappears with the VM. This experiment has no listener,
 session provider, external writer, crash recovery or deployment path.
 It does not exercise the Web application or prove transport cancellation.
 
+### Checked Web module compatibility
+
+[Phase 3C](https://github.com/gonz0w/Ternlo/issues/28) adds an explicit
+`browser-feedback-web-v1` selection to the [feedback loader](ops/hosts/browser_contract.exs).
+Use `Feedback.start_link(root, {"browser-feedback-web-v1", digest}, :synthetic_board, observer)`
+in a disposable test VM. The approved root must contain exactly `web.app`,
+`web.http` and `web.routes`. The entry point retains the pure feedback
+decision schema. The loader verifies all three artifacts before loading them
+together. It rejects existing modules, capabilities, dependencies and web.json.
+The original browser and feedback profiles keep their existing module sets.
+
+Run from `compiler/` with the pinned toolchain. The [Mix tests](test/web_modules_test.exs)
+use small synthetic modules and do not require another checkout.
+
+```sh
+mix test test/web_modules_test.exs test/browser_contract_test.exs --warnings-as-errors
+```
+
+For the optional offline check, set `TERNLO_WEB_ROOT` to a separate local copy
+of [Ternlo-Web at abcf1ea](https://github.com/gonz0w/Ternlo-Web/tree/abcf1eafea82e3364b9e33954e0516f2a7b5bccb).
+The [probe](ops/hosts/web_modules_test.exs) checks the SHA-256 pins for
+`src/http.ternlo` and `src/routes.ternlo` before including those exact bytes
+in its temporary workspace. Only the synthetic workspace is approved.
+The loader itself relies on the selected workspace digest.
+
+```sh
+MIX_ENV=test mix compile --warnings-as-errors
+elixir -pa _build/test/lib/ternlo/ebin ops/hosts/web_modules_test.exs "$TERNLO_WEB_ROOT/src"
+```
+
+The probe calls `http.request_id` and passes a synthetic query to
+`routes.segment`. Expect one passing scenario with a decoded `a-b` result,
+rejection of an encoded slash and zero write attempts. This checks imported
+module execution. Web still owns its real request adapter and end-to-end tests.
+
 ### Optional browser-v1 loopback experiment
 
 [Phase 3B.2](https://github.com/gonz0w/Ternlo/issues/22) uses the verified
