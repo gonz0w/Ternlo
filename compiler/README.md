@@ -67,6 +67,39 @@ inputs. It defines no stable ABI and grants no listener permission. It does
 not test transport, deadline enforcement, cancellation or packaging.
 The [host proposal](https://github.com/gonz0w/Ternlo/issues/2) tracks those decisions.
 
+### Offline browser contract
+
+[Phase 3B.1](https://github.com/gonz0w/Ternlo/issues/20) exercises a separate
+[checked browser handler](ops/hosts/browser_v1.ternlo). From `compiler/`, run
+
+```sh
+mix format --check-formatted ops/hosts/browser_contract.exs
+bin/ternlo format --check ops/hosts/browser_v1.ternlo
+mix test test/browser_contract_test.exs test/offline_http_test.exs --warnings-as-errors
+```
+
+The [tests](test/browser_contract_test.exs) create and approve only synthetic
+workspaces. The [offline harness](ops/hosts/browser_contract.exs) takes an
+explicit pair of profile name `browser-v1` and approved lock digest.
+Manifest format 1 stays unchanged. The root is `web.app`, optionally with
+`web.helper` in the same package. No grants, external packages or web.json.
+The harness checks generic parameters in the checked source, compares the
+public layouts and export against a fixed schema, and checks source and BEAM
+digests and arity before invoking the verified snapshot in a fresh OTP VM.
+
+The fixture receives raw path and body bytes, an optional raw query, ordered
+selected fields, a synthetic reference and a deadline. Header values must
+be valid UTF-8 without control characters. The GET cases distinguish absent
+query (HTML), empty query (explicit `NoReply`), and `a%20b` (plain text).
+The POST fixture checks form bytes and returns a local 303 with an empty
+body. These are test signals only. The fixture performs no writes.
+
+This experiment trusts reviewed local code. It has no socket, Cowboy dependency
+or production sandbox. Header counts, serials and remaining time are supplied
+by the test. Wire framing, issuing unique references, enforcing deadlines,
+disconnect cancellation and browser integration remain separate work.
+The existing development launcher retains its original GET contract.
+
 ### Optional loopback HTTP experiment
 
 [Phase 2](https://github.com/gonz0w/Ternlo/issues/16) exercises the same

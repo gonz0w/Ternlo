@@ -1,0 +1,83 @@
+module web.app
+
+pub type Method {
+    Get,
+    Post,
+}
+
+@derive(Equal)
+pub type InputField {
+    Accept(String),
+    ContentType(String),
+    Origin(String),
+    Cookie(String),
+}
+
+pub type BrowserRequest {
+    method: Method,
+    path: Bytes,
+    query: Option<Bytes>,
+    selected: List<InputField>,
+    body: Bytes,
+    declared: Option<Int>,
+    target_bytes: Int,
+    header_bytes: Int,
+    active: Int,
+    serial: Int,
+    remaining_ms: Int,
+}
+
+pub type OutputField {
+    PrivateNoStore,
+    RestrictiveCsp,
+    NoSniff,
+    Location(String),
+    AllowGet,
+    AllowPost,
+    AllowBoth,
+}
+
+pub type Entity {
+    Empty,
+    Plain(String),
+    Html(String),
+}
+
+pub type BrowserReply {
+    NoReply,
+    Send(Int, List<OutputField>, Entity),
+}
+
+pub pure fn handle(req: BrowserRequest, deadline: Deadline) -> Result<BrowserReply, ServiceError> {
+    let defaults = [PrivateNoStore, RestrictiveCsp, NoSniff]
+    let valid = req.path == bytes[47, 97] && req.header_bytes == 80 && req.active == 1
+    if !valid || req.serial != 42 || req.remaining_ms != 750 {
+        Err(ServiceError.InvalidRequest)
+    } else {
+        match req.method {
+            Get => if req.selected != [Accept("text/html"), Cookie("demo")] {
+                Err(ServiceError.InvalidRequest)
+            } else {
+                match req.query {
+                    None => Ok(Send(200, defaults, Html("<p>hello</p>"))),
+                    Some(q) => if q == bytes[] {
+                        Ok(NoReply)
+                    } else if q == bytes[97, 37, 50, 48, 98] && req.target_bytes == 8 {
+                        Ok(Send(200, defaults, Plain("escaped")))
+                    } else {
+                        Ok(Send(404, defaults, Plain("missing")))
+                    },
+                }
+            },
+            Post => {
+                let form = req.selected == [ContentType("application/x-www-form-urlencoded")]
+                let data = req.body == bytes[97, 61, 49] && req.declared == Some(3)
+                if form && data && req.target_bytes == 2 {
+                    Ok(Send(303, [Location("/greeting"), ..defaults], Empty))
+                } else {
+                    Err(ServiceError.InvalidRequest)
+                }
+            },
+        }
+    }
+}
