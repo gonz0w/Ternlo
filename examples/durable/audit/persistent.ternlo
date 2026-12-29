@@ -1,0 +1,12 @@
+module warehouse.stock
+import warehouse.events as codec
+
+pub persistent actor Stock {
+    state balance: (Int, Int) = (100, 0)
+    snapshot every 3
+    apply(change: codec.Change) {
+        let (available, held) = balance
+        let (delta, reserved) = codec.deltas(change)
+        (available + delta, held + reserved)
+    }
+}

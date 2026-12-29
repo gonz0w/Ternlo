@@ -21,6 +21,7 @@ defmodule Ternlo.Artifacts do
 
     with_runtime =
       Enum.reduce(needed, host, fn
+        :persistent, acc -> Map.merge(acc, Ternlo.VM.persistent_files())
         :runtime, acc -> Map.merge(acc, Ternlo.VM.runtime_files())
         :service, acc -> Map.merge(acc, Ternlo.VM.service_files())
         :parallel, acc -> Map.merge(acc, Ternlo.VM.parallel_files())
@@ -69,6 +70,9 @@ defmodule Ternlo.Artifacts do
       case {op, args} do
         {:builtin, {"std.task.parallel", _}} ->
           MapSet.put(acc, :parallel)
+
+        {:runtime, {{kind, _}, _}} when kind in [:recover, :snapshot] ->
+          MapSet.put(acc, :persistent)
 
         {:runtime, {{:remote_ask, _}, _}} ->
           acc |> MapSet.put(:cluster) |> MapSet.put(:mature)

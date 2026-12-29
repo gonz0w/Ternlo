@@ -127,6 +127,9 @@ defmodule Ternlo.Checker.Imports do
 
       fields =
         case item.kind do
+          :persistent ->
+            %{f | initial: nil, body: nil}
+
           :actor ->
             %{
               f

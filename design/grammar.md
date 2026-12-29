@@ -20,7 +20,7 @@ import = "import" path [ "as" NAME | "." "{" symbol { "," symbol } "}" ] .
 symbol = NAME | TYPE .
 declaration = { attribute NL } ( implementation | [ "pub" ] public_item ) .
 attribute = "@" NAME [ "(" [ arguments ] ")" ] .
-public_item = function | data | interface | actor | supervisor | constant .
+public_item = function | data | interface | actor | persistent_actor | supervisor | constant .
 constant = "const" TYPE ":" ty "=" expr .
 function = signature block .
 signature = [ "pure" ] "fn" NAME [ generics ] parameters [ "->" output ] .
@@ -44,6 +44,8 @@ signed_int = [ "-" ] INT .
 interface = "interface" TYPE [ generics ] "{" signature { NL signature } "}" .
 implementation = "impl" [ generics ] named_type "for" named_type
                  "{" function { NL function } "}" .
+persistent_actor = "persistent" "actor" TYPE "{" "state" NAME ":" ty "=" expr
+                   NL "snapshot" "every" INT NL "apply" "(" NAME ":" ty ")" block "}" .
 actor = "actor" TYPE [ generics ] "{" "state" NAME ":" ty "=" expr
         NL handler { NL handler } "}" .
 handler = ( "on" TYPE parameters | "ask" TYPE parameters "->" ty ) block .

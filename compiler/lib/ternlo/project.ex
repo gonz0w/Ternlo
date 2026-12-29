@@ -23,6 +23,7 @@ defmodule Ternlo.Project do
                "ternlo_json",
                "ternlo_client",
                "ternlo_decimal",
+               "ternlo_persistent",
                "ternlo_rt",
                "ternlo_worker",
                "ternlo_resource",

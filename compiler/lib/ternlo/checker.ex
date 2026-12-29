@@ -78,7 +78,15 @@ defmodule Ternlo.Checker do
               s
             end
 
-          bind_name(s, param.name, type)
+          # Generated adapters have no user-written body. Their fixed parameter
+          # names cannot shadow a source reference, even in a module named events.
+          case f.body do
+            %{kind: :runtime, fields: %{op: op}} when op in [:recover, :snapshot] ->
+              put_in(s.env[param.name.text], type)
+
+            _ ->
+              bind_name(s, param.name, type)
+          end
         end)
 
       {actual, s} = infer(f.body, %{s | pure: f.pure, error: error}, output)
@@ -343,6 +351,12 @@ defmodule Ternlo.Checker do
        when op in [:next, :reply] do
     params = Enum.map(types, &Symbols.type(s.table, &1))
     {{"#transition", params}, arguments(s, Map.put(node, :text, op), args, params)}
+  end
+
+  defp expression(:runtime, %{op: op, args: args, signature: {types, result}}, node, s)
+       when op in [:recover, :snapshot] do
+    params = Enum.map(types, &Symbols.type(s.table, &1))
+    {Symbols.type(s.table, result), arguments(s, Map.put(node, :text, op), args, params)}
   end
 
   defp expression(:runtime, %{op: :deadline, args: args}, node, s) do

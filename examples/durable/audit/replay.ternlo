@@ -2,6 +2,7 @@ module warehouse.audit
 import std.journal
 import std.list
 import warehouse.events as codec
+import warehouse.stock as stock
 
 pure fn advance(state: (Int, Int), event: (Int, Int)) -> (Int, Int) {
     let (available, held) = state
@@ -13,21 +14,35 @@ pub pure fn recover(snapshot: (Int, (Int, Int)), events: List<(Int, (Int, Int))>
     journal.replay(snapshot, events, expected, advance)
 }
 
-/// Validate the entire suffix for this depot before exposing a recovered state.
-pub pure fn recover_encoded(depot: Int, snapshot: (Int, (Int, Int)), wires: List<String>, expected: Int) -> Option<(Int, Int)> {
-    if !codec.valid_depot(depot) {
-        None
+/// Decode one committed row and bind it to the depot selected by the host.
+pub pure fn committed(depot: Int, wire: String) -> Result<(Int, codec.Change), ServiceError> {
+    match codec.decode(wire) {
+        Ok(e) if e.depot == depot => Ok((e.seq, e.change)),
+        Ok(_) => Err(ServiceError.InvalidRequest),
+        Err(reason) => Err(reason),
+    }
+}
+
+pure fn suffix(depot: Int, wires: List<String>) -> Result<List<(Int, codec.Change)>, ServiceError> {
+    if codec.valid_depot(depot) {
+        list.traverse(wires, (wire) => committed(depot, wire))
     } else {
-        let rows = list.traverse(wires, (wire) => {
-            match codec.decode(wire) {
-                Ok(e) if e.depot == depot => Ok((e.seq, codec.deltas(e.change))),
-                Ok(_) => Err(ServiceError.InvalidRequest),
-                Err(reason) => Err(reason),
-            }
-        })
-        match rows {
-            Ok(events) => recover(snapshot, events, expected),
-            Err(_) => None,
-        }
+        Err(ServiceError.InvalidRequest)
+    }
+}
+
+/// Preserve M18 audit support for trusted snapshots at any version.
+pub pure fn recover_encoded(depot: Int, snapshot: (Int, (Int, Int)), wires: List<String>, expected: Int) -> Option<(Int, Int)> {
+    match suffix(depot, wires) {
+        Ok(rows) => recover(snapshot, [for (seq, change) in rows => (seq, codec.deltas(change))], expected),
+        Err(_) => None,
+    }
+}
+
+/// Persistent actors accept only snapshots aligned to the declared policy.
+pub pure fn recover_persistent(depot: Int, base: Option<(Int, (Int, Int))>, wires: List<String>, expected: Int) -> Option<(Int, Int)> {
+    match suffix(depot, wires) {
+        Ok(rows) => stock.stock_recover(base, rows, expected),
+        Err(_) => None,
     }
 }

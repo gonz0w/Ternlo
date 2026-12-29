@@ -1,5 +1,7 @@
 # Persistent warehouse
 
+The [persistent actor example](../../design/m19-persistent.md) compares cold replay with recovery from recorded snapshots on a local Erlang VM.
+
 Try [typed event migration and replay](../../design/m19-events.md) locally without starting PostgreSQL or the guest lab.
 
 [Inventory](src/ledger.ternlo) evaluates reservations and transfers. The [PostgreSQL journal](sql/001.sql) persists the commands, changes, snapshots, refund holds and receipts. The [audit module](audit/replay.ternlo) can replay retained events in Ternlo. See [M18 results](../../compiler/M18-RESULTS.md) and the [implementation profile](../../design/m18.md).

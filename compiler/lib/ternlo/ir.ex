@@ -96,7 +96,7 @@ defmodule Ternlo.IR do
 
     public_types =
       for %{kind: kind, fields: %{public: true} = f} <- items,
-          kind in [:record, :variants, :refinement, :actor, :supervisor, :interface] do
+          kind in [:record, :variants, :refinement, :persistent, :actor, :supervisor, :interface] do
         case if(Map.get(f, :opaque, false), do: :opaque, else: kind) do
           :opaque ->
             %{name: f.name.text, opaque: true}
@@ -115,6 +115,16 @@ defmodule Ternlo.IR do
                     error: if(m.error, do: type_name(m.error))
                   }
                 end)
+            }
+
+          :persistent ->
+            %{
+              name: f.name.text,
+              persistent: %{
+                state: type_name(f.type),
+                event: type_name(f.payload),
+                snapshot_every: Ternlo.Literal.value(f.interval)
+              }
             }
 
           :actor ->
