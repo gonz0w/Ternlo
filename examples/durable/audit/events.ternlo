@@ -1,0 +1,114 @@
+module warehouse.events
+import std.event
+
+const SCHEMA: String = "warehouse.stock"
+
+pub type Change {
+    Debit(Int),
+    Reserve(Int),
+    Credit(Int),
+    Refund(Int),
+    Release(Int),
+}
+
+pub type Event {
+    depot: Int,
+    seq: Int,
+    key: Int,
+    worker: Int,
+    writer: Int,
+    change: Change,
+}
+
+pure fn parts(change: Change) -> (String, Int) {
+    match change {
+        Debit(n) => ("debit", n),
+        Reserve(n) => ("reserve", n),
+        Credit(n) => ("credit", n),
+        Refund(n) => ("refund", n),
+        Release(n) => ("release", n),
+    }
+}
+
+pub pure fn valid_depot(depot: Int) -> Bool {
+    depot >= 1 && depot <= 3
+}
+
+pure fn valid(e: Event) -> Bool {
+    let (_, units) = parts(e.change)
+    let source = valid_depot(e.depot) && e.worker >= 1 && e.worker <= 3
+    let ids = e.seq > 0 && e.seq <= 9223372036854775807 && e.key > 0 && e.key <= 9223372036854775807
+    source && ids && (e.writer == 1 || e.writer == 2) && units >= 1 && units <= 10000
+}
+
+/// Write only the latest wire version, retaining the original SQL writer revision.
+pub pure fn encode(e: Event) -> Result<String, ServiceError> {
+    let (tag, units) = parts(e.change)
+    if valid(e) {
+        event.encode(SCHEMA, 2, JArray([
+            JInt(e.depot), JInt(e.seq), JInt(e.key), JInt(e.worker), JInt(e.writer),
+            JArray([JString(tag), JInt(units)]),
+        ]))
+    } else {
+        Err(ServiceError.InvalidRequest)
+    }
+}
+
+pure fn migrate(phase: String, delta: Int, held: Int) -> Option<Change> {
+    match phase {
+        "debit" if held == 0 => Some(Debit(-delta)),
+        "debit" if held == -delta => Some(Reserve(held)),
+        "credit" if held == 0 => Some(Credit(delta)),
+        "refund" if held == -delta => Some(Refund(delta)),
+        "release" if delta == 0 => Some(Release(-held)),
+        _ => None,
+    }
+}
+
+pure fn variant(tag: String, n: Int) -> Option<Change> {
+    match tag {
+        "debit" => Some(Debit(n)),
+        "reserve" => Some(Reserve(n)),
+        "credit" => Some(Credit(n)),
+        "refund" => Some(Refund(n)),
+        "release" => Some(Release(n)),
+        _ => None,
+    }
+}
+
+pure fn checked(depot: Int, seq: Int, key: Int, worker: Int, writer: Int, value: Option<Change>) -> Result<Event, ServiceError> {
+    match value {
+        Some(change) => {
+            let e = Event(depot: depot, seq: seq, key: key, worker: worker, writer: writer, change: change)
+            if valid(e) { Ok(e) } else { Err(ServiceError.InvalidRequest) }
+        },
+        None => Err(ServiceError.InvalidRequest),
+    }
+}
+
+pure fn read(version: Int, payload: Json) -> Result<Event, ServiceError> {
+    match payload {
+        JArray([JInt(d), JInt(s), JInt(k), JInt(w), JInt(r), JString(p), JInt(x), JInt(h)]) if version == 1 => {
+            checked(d, s, k, w, r, migrate(p, x, h))
+        },
+        JArray([JInt(d), JInt(s), JInt(k), JInt(w), JInt(r), JArray([JString(tag), JInt(n)])]) if version == 2 => {
+            checked(d, s, k, w, r, variant(tag, n))
+        },
+        _ => Err(ServiceError.InvalidRequest),
+    }
+}
+
+pub pure fn decode(wire: String) -> Result<Event, ServiceError> {
+    event.decode(wire, SCHEMA, read)
+}
+
+/// Project a validated event to the two journal deltas used by M18.
+pub pure fn deltas(change: Change) -> (Int, Int) {
+    match change {
+        Debit(n) => (-n, 0),
+        Reserve(n) => (-n, n),
+        Credit(n) => (n, 0),
+        Refund(n) => (n, -n),
+        Release(n) => (0, -n),
+    }
+}
