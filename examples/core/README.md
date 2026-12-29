@@ -47,7 +47,19 @@ See [collections.ternlo](src/collections.ternlo) for executable examples. Import
 | std.set | contains, insert, remove, size, union, intersection, difference, from_list, to_list |
 | std.vector | from_list, to_list, length, get |
 | std.list | map, filter, fold, traverse, reverse, sum, length, first |
-| std.text | byte_length, scalar_count, grapheme_count |
+| std.text | byte_length, scalar_count, grapheme_count, split_first_scalar |
+
+The pure call `text.split_first_scalar(s)` takes a String and returns
+`Option<(Int, String, String)>`. Empty input returns `None`. Otherwise the
+three fields are the scalar number, its exact text and the remaining suffix.
+For example, `text.split_first_scalar("🐦é")` returns `Some((128038, "🐦", "é"))`.
+A decomposed accent takes two steps. NUL is a scalar with code zero.
+The operation preserves the original UTF-8 and performs no normalization.
+
+Each step consumes one to four bytes. The [search example](src/scalars.ternlo)
+can stop early. A retained suffix may keep the source binary alive. Validate
+foreign input before treating it as a String. A malformed prefix supplied by
+foreign code faults with `invalid_utf8`. The unvisited suffix is never scanned.
 
 Map literals require distinct literal keys. Use map.put for a computed key. Keys and set elements can be Int, Byte, String, Bool or tuples of supported keys. Empty collections need enough type context. Map lookup and zero-based vector indexing return Option. Vector storage uses OTP tuples and iteration converts the vector to a list. Sets use maps with a constant value. Map and set enumeration order is unspecified. list.traverse applies a pure fallible callback in order and stops at the first Err.
 

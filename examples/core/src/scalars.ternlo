@@ -1,0 +1,20 @@
+module core.scalars
+
+import std.assert
+import std.text
+
+// Stop at the first matching scalar without building a list of characters.
+pure fn contains_scalar(s: String, wanted: Int) -> Bool {
+    match text.split_first_scalar(s) {
+        None => false,
+        Some((code, _, rest)) => if code == wanted { true } else { contains_scalar(rest, wanted) },
+    }
+}
+
+@test
+fn scalar_steps() {
+    assert.equal(text.split_first_scalar(""), None)
+    assert.equal(text.split_first_scalar("🐦é"), Some((128038, "🐦", "é")))
+    assert.equal(contains_scalar("a&b", 38), true)
+    assert.equal(contains_scalar("é", 101), false)
+}

@@ -143,6 +143,9 @@ defmodule Ternlo.Checker.Core do
       "std.vector.get" ->
         {[vector, "Int"], {"Option", [x]}}
 
+      "std.text.split_first_scalar" ->
+        {["String"], {"Option", [{"#tuple", ["Int", "String", "String"]}]}}
+
       op when op in ~w(std.text.byte_length std.text.scalar_count std.text.grapheme_count) ->
         {["String"], "Int"}
 

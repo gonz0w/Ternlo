@@ -25,7 +25,7 @@ defmodule Ternlo.Stdlib do
     "std.map" => ~w(get put remove contains keys values size),
     "std.set" => ~w(contains insert remove size to_list from_list union intersection difference),
     "std.vector" => ~w(from_list to_list length get),
-    "std.text" => ~w(byte_length scalar_count grapheme_count),
+    "std.text" => ~w(byte_length scalar_count grapheme_count split_first_scalar),
     "std.decimal" => ~w(scale divide),
     "std.assert" => ~w(equal fail property schedules),
     "std.task" => ~w(all await retry parallel),
