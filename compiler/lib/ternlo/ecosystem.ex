@@ -359,6 +359,22 @@ defmodule Ternlo.Ecosystem do
       if missing != [], do: fail("undeclared capabilities in #{n} #{Enum.join(missing, ", ")}")
     end
 
+    lock = lock_data(c, all, inputs)
+    bytes = R.encode(lock)
+
+    %{
+      all: all,
+      entries: entries,
+      sources: sources,
+      lock: bytes,
+      digest: R.hash(bytes),
+      workers: %{},
+      data: lock
+    }
+  end
+
+  @doc false
+  def lock_data(c, all, inputs) do
     std =
       Enum.flat_map(all, fn {_, p} -> p.imports end)
       |> Enum.uniq()
@@ -393,18 +409,7 @@ defmodule Ternlo.Ecosystem do
           into: %{},
           do: {name, R.hash(src)}
 
-    lock = if map_size(hashes) > 0, do: Map.put(lock, "stdlib_sources", hashes), else: lock
-    bytes = R.encode(lock)
-
-    %{
-      all: all,
-      entries: entries,
-      sources: sources,
-      lock: bytes,
-      digest: R.hash(bytes),
-      workers: %{},
-      data: lock
-    }
+    if map_size(hashes) > 0, do: Map.put(lock, "stdlib_sources", hashes), else: lock
   end
 
   defp effects(%Ternlo.Node{kind: k, fields: f}) do
@@ -482,19 +487,26 @@ defmodule Ternlo.Ecosystem do
 
     unless Map.has_key?(all, c["name"]), do: fail("missing root")
     plan = validate(root, c, all)
-    unless bytes == plan.lock, do: fail("lock mismatch, review sources and resolve again")
+    check_lock!(root, bytes, plan.lock, mode)
+    plan
+  end
+
+  @doc false
+  def check_lock!(root, bytes, expected, mode) do
+    digest = R.hash(expected)
+    unless bytes == expected, do: fail("lock mismatch, review sources and resolve again")
 
     approval = Path.join(root, "ternlo.approved")
     pin = System.get_env("TERNLO_APPROVED_LOCK")
 
-    if mode == :offline and pin != nil and pin != plan.digest,
+    if mode == :offline and pin != nil and pin != digest,
       do: fail("lock differs from operator pin")
 
     if mode == :offline and
-         (not File.regular?(approval) or R.read(approval) != plan.digest <> "\n"),
-       do: fail("review and approve lock #{plan.digest}")
+         (not File.regular?(approval) or R.read(approval) != digest <> "\n"),
+       do: fail("review and approve lock #{digest}")
 
-    plan
+    :ok
   end
 
   def approve(path, hash) do
