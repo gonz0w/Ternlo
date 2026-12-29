@@ -96,9 +96,40 @@ body. These are test signals only. The fixture performs no writes.
 
 This experiment trusts reviewed local code. It has no socket, Cowboy dependency
 or production sandbox. Header counts, serials and remaining time are supplied
-by the test. Wire framing, issuing unique references, enforcing deadlines,
-disconnect cancellation and browser integration remain separate work.
+by the test. The optional browser loopback experiment below exercises the wire boundary.
 The existing development launcher retains its original GET contract.
+
+### Optional browser-v1 loopback experiment
+
+[Phase 3B.2](https://github.com/gonz0w/Ternlo/issues/22) uses the verified
+local Cowboy stack described below. Run the [wire tests](ops/hosts/browser_loopback_test.exs)
+in their own VM from `compiler/` with the pinned archives already cached.
+
+```sh
+MIX_ENV=test mix compile --warnings-as-errors
+sh ops/hosts/h2.sh
+elixir -pa _build/test/lib/ternlo/ebin -pa _build/m16/h2/ebin ops/hosts/browser_loopback_test.exs
+```
+
+Only the test creates and approves a synthetic workspace. The
+[adapter](ops/hosts/browser_loopback.exs) verifies the explicit profile and
+digest and loads the checked modules once before allowing a listener to start.
+The test uses ephemeral ports on 127.0.0.1. Stop explicitly or use
+`wait(ref, io)` to stop on a line containing `stop` or EOF.
+
+One connection at a time gets one HTTP/1.1 request and two seconds from
+admission through output. The adapter checks raw bytes before Cowboy parses
+them and compares the parsed method, path, query, fields and body before
+dispatch. It rejects duplicate headers, buffered surplus, transfer coding
+and upgrades. Use a numeric loopback Host, bodyless GET or form POST with a
+canonical decimal Content-Length. The target including query, headers including
+terminator and body allow 256, 8192 and 1024 bytes respectively. The host
+checks typed replies and limits serialized headers to 8192 bytes and bodies
+to 4096 bytes. A linked pure handler exercises cancellation during execution.
+Expect Ranch reports for deliberate port conflict and deadline expiry.
+
+Use only reviewed synthetic code and data. The 303 fixture performs no write.
+Browser integration, sessions, real writes and deployment remain out of scope.
 
 ### Optional loopback HTTP experiment
 
