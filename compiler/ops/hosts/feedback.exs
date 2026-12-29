@@ -344,7 +344,10 @@ defmodule Ternlo.Feedback do
   end
 
   def handle_info({:expire, id}, %{job: %{id: id}} = s), do: cancel_job(s)
-  def handle_info({:timeout, id}, %{job: %{id: id}} = s), do: fail(s, :cleanup_timeout)
+  # An expired watchdog may already be queued when the acknowledgement
+  # cancels it. It has no authority over the output phase.
+  def handle_info({:timeout, id}, %{job: %{id: id, phase: :handler, watch: timer}} = s)
+      when is_reference(timer), do: fail(s, :cleanup_timeout)
 
   def handle_info({:done, id, pid, result}, %{job: %{id: id} = j, workers: workers} = s) do
     if workers[pid] == :running and !j.result and !j.cancelled do
@@ -368,7 +371,7 @@ defmodule Ternlo.Feedback do
     drain(%{s | job: watch(%{s.job | result: result})})
   end
 
-  def handle_info({:ack, id}, %{job: %{id: id, drained: true} = j} = s) do
+  def handle_info({:ack, id}, %{job: %{id: id, phase: :handler, drained: true} = j} = s) do
     Process.cancel_timer(j.watch)
     result = if j.cancelled or now() >= j.until, do: :silent, else: j.result
 

@@ -253,10 +253,15 @@ defmodule FeedbackLoopbackTest do
       send(worker, :continue)
       assert_receive {:drained, ^id}, 500
       assert_receive {:output, ^id}, 500
+      # A cancelled watchdog can already have a timeout in the mailbox.
+      send(gate, {:timeout, id})
+      send(gate, {:ack, id})
+      assert :committed = Feedback.lookup(gate, @lookup)
+      refute_received {:output, ^id}
       assert {:error, :busy} = Feedback.submit(gate, @lookup)
       refute_received {:released, _, _}
     after
-      :erlang.resume_process(conn)
+      if Process.alive?(conn), do: :erlang.resume_process(conn)
     end
 
     data = read(s, "")
