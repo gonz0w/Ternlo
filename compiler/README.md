@@ -42,6 +42,31 @@ For a failure example, run `mix ternlo.parse ../fixtures/v1/invalid/width.ternlo
 
 The [multi-sensor REST tutorial](../examples/rest/README.md) covers the new std.sql, std.db, std.http and std.json APIs. Pass the project root to `mix ternlo.check ../examples/rest` to load its offline query catalog. Build with `mix ternlo.release ../examples/rest _build/m9-release`. The [compiler tests](test/web_test.exs) include a second schema and negative cases. The [live fixture](../examples/rest/verify.py) uses a dedicated PostgreSQL cluster.
 
+### Offline HTTP handler experiment
+
+From `compiler/`, run the [Phase 1 fixture](test/offline_http_test.exs) with
+the [repository toolchain](../README.md) and no service configuration.
+
+```sh
+mix test test/offline_http_test.exs test/web_test.exs --warnings-as-errors
+```
+
+The test host checks a freshly compiled module's public signature, purity,
+ordered record fields, nested header types, BEAM digest and actual export arity.
+A constrained generic example shows why counting visible parameters alone
+is insufficient. The host accepts only this concrete fixture layout.
+
+A fresh OTP VM passes the method, raw path, query, selected headers, body
+and a host-created deadline to the pure handler. The matching request returns
+200 and the five bytes `hello`. Changing any one request field produces
+`InvalidRequest`. A well-typed response with the wrong status or media type
+fails separately at the host boundary.
+
+This is a test of the current compiler representation with trusted local
+inputs. It defines no stable ABI and grants no listener permission. It does
+not test transport, deadline enforcement, cancellation or packaging.
+The [host proposal](https://github.com/gonz0w/Ternlo/issues/2) tracks those decisions.
+
 ## M8 language core
 
 The [M8 guide](../examples/core/README.md) covers generic interfaces, explicit implementations, combined bounds, opaque types, record updates, tuples, patterns, lists, maps, sets, vectors, loops, Unicode counts and numeric types. Run the [compiler checks](test/language_test.exs) and the standalone dashboard from compiler/.
