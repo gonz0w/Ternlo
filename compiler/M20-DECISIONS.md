@@ -1,6 +1,6 @@
 # M20 · What does a guarded decision cost?
 
-**Ternlo spent 10.5–12.8% less time per warehouse decision** than the pre-change compiler in the same window. Against the older #51 baseline, medians fell by 6.5–7.7%. The faster standalone reference still beat Ternlo on all three guests, with Ternlo taking about 14% longer. There is no parity or service-level claim.
+**Ternlo spent 10.52–12.75% less time per warehouse decision** than the pre-change compiler in the same window. Against the older #51 baseline, medians fell by 6.5–7.7%. The faster standalone reference still beat Ternlo on all three guests, with Ternlo taking about 14% longer. There is no parity or service-level claim.
 
 The [warehouse planner](../examples/durable/workflow.ternlo) returns the same nested tuple on a successful decision as before. The compiler now emits **two fewer fallback functions** for this planner. In the [local profile](measurements/m20/decisions/profile.json) that saves about 0.625 BEAM reductions per decision. Heap allocation stays flat.
 
