@@ -11,8 +11,21 @@ snapshot(Every, N, State) when is_integer(N), N > 0, N rem Every =:= 0 ->
     {some, {N, State}};
 snapshot(_, _, _) -> none.
 
-recover(Init, Apply, Every, Base, Rows, Head) ->
-    recover(Init, Apply, Every, Base, Rows, Head, off).
+%% Keep the untraced loop free of trace state and per-event bookkeeping.
+recover(Init, Apply, Every, Base, Rows, Head) when is_integer(Head), Head >= 0 ->
+    case Base of
+        none -> replay(Apply, 0, Init(), Rows, Head);
+        {some, {N, State}} when is_integer(N), N > 0, N =< Head, N rem Every =:= 0 ->
+            replay(Apply, N, State, Rows, Head);
+        _ -> none
+    end;
+recover(_, _, _, _, _, _) -> none.
+
+replay(_, Head, State, [], Head) -> {some, State};
+replay(Apply, N, State, [{Next, Event}|Tail], Head)
+  when Next =:= N + 1, Next =< Head ->
+    replay(Apply, Next, Apply(State, Event), Tail, Head);
+replay(_, _, _, _, _) -> none.
 
 recover_trace(Init, Apply, Every, Base, Rows, Head) ->
     recover(Init, Apply, Every, Base, Rows, Head, []).
@@ -33,10 +46,8 @@ replay(Apply, N, State, [{Next, Event}|Tail], Head, Trace)
 replay(_, N, _, _, _, Trace) -> finish(none, mark(N, <<"invalid_sequence">>, Trace)).
 
 %% Never include rejected input or reducer values in the decision stream.
-mark(_, _, off) -> off;
 mark(N, Decision, Trace) -> [{N, Decision}|Trace].
 
-finish(Result, off) -> Result;
 finish(Result, Trace) -> {Result, lists:reverse(Trace)}.
 
 %% Reconstruct before linking so an incomplete stream never publishes a PID.
