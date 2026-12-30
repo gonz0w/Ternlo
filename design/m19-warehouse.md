@@ -1,5 +1,7 @@
 # Recovering the warehouse on BEAM
 
+See the [three-guest recovery results](../compiler/M19-RESULTS.md) for worker takeover and matched Ternlo, Elixir and Erlang replay measurements.
+
 Build the whole [warehouse](../examples/durable/README.md) with the project toolchain. From `compiler/` run
 
 ```sh

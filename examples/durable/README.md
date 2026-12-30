@@ -1,5 +1,7 @@
 # Persistent warehouse
 
+See the [three-guest recovery results](../../compiler/M19-RESULTS.md) for worker takeover and matched Ternlo, Elixir and Erlang replay measurements.
+
 Start with the [migrated warehouse](../../design/m19-warehouse.md). Build the entire directory to include typed recovery and transfer policy. The local check exercises PostgreSQL rollback and recovery without guest access.
 
 Try [recoverable transfer sagas](saga/README.md) to exercise duplicate deliveries, interrupted steps and refunds on three fresh Erlang VMs.

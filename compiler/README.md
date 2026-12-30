@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See the [three-guest recovery results](M19-RESULTS.md) for worker takeover and matched Ternlo, Elixir and Erlang replay measurements.
+
 See [durable mailboxes](../examples/mailbox/README.md) for lease recovery and scheduled delivery with PostgreSQL.
 
 See [persistent actors](../design/m19-persistent.md) for generated recovery adapters and replay traces. See [actor discovery](../design/m19-discovery.md) for checked remote lookup and the warehouse probe.
