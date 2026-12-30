@@ -41,6 +41,16 @@ defmodule Ternlo.ProviderLoader do
           "bootstrap" => host_files(~w(provider_loader.exs provider_check.exs inert_vm.exs))
         })
 
+      :handoff ->
+        Map.merge(common, %{
+          "profile" => "ternlo-handoff-model-1",
+          "bootstrap" =>
+            host_files(
+              ~w(provider_loader.exs provider_check.exs handoff_vm.exs checked_handoff.exs)
+            ),
+          "model" => host_files(~w(cross_request.exs))
+        })
+
       :otp ->
         Map.merge(common, %{
           "profile" => "ternlo-otp-1",
@@ -58,6 +68,7 @@ defmodule Ternlo.ProviderLoader do
       case profile do
         :inert -> "inert_provider.erl"
         :otp -> "checked_provider.erl"
+        :handoff -> "handoff_provider.erl"
       end
 
     path = Path.join(__DIR__, file) |> String.to_charlist()
@@ -77,17 +88,22 @@ defmodule Ternlo.ProviderLoader do
       {:erlang, :monotonic_time, 1}
     ]
 
+  defp edges(:handoff),
+    do: [{Ternlo.CheckedHandoff, :issue, 1}, {Ternlo.CheckedHandoff, :verify, 1}]
+
   defp edges(:otp), do: [{Ternlo.CheckedOTP, :verify, 1}]
 
   def validate(entries, artifacts, pins, profile \\ :inert)
 
   def validate([app, member], [a, m], pins, profile) do
+    actions = if profile == :handoff, do: [:issue, :verify], else: [:verify]
+    root = if profile == :handoff, do: actions, else: [:run]
     adapter = adapter(profile)
 
     with true <- Registry.hash(adapter) == pins["adapter"],
-         true <- surface?(adapter, @adapter, :verify, edges(profile)),
-         true <- compiled?(app, a, :app, :run, :member),
-         true <- compiled?(member, m, :member, :verify, @adapter) do
+         true <- surface?(adapter, @adapter, actions, edges(profile)),
+         true <- compiled?(app, a, :app, root, :member),
+         true <- compiled?(member, m, :member, actions, @adapter) do
       {:ok,
        [
          {:app, ~c"checked-app", a.beam},
@@ -101,36 +117,75 @@ defmodule Ternlo.ProviderLoader do
 
   def validate(_, _, _, _), do: :rejected
 
-  def compiled?(entry, a, mod, fun, dep) do
-    export = %{
-      name: Atom.to_string(fun),
-      pure: false,
-      optional: [],
-      sendable: [],
-      parameters: [%{name: "g", type: "VerifyGrant"}],
-      returns: "Result<Unit, ProviderError>"
-    }
+  def compiled?(entry, a, mod, fun, dep) when is_atom(fun),
+    do: compiled?(entry, a, mod, [fun], dep)
+
+  def compiled?(entry, a, mod, functions, dep) do
+    edges = for f <- functions, do: {dep, if(f == :run, do: :verify, else: f), 1}
+
+    exports =
+      for fun <- functions do
+        %{
+          name: Atom.to_string(fun),
+          pure: false,
+          optional: [],
+          sendable: [],
+          parameters: [
+            %{name: "g", type: if(fun == :issue, do: "IssueGrant", else: "VerifyGrant")}
+          ],
+          returns: "Result<Unit, ProviderError>"
+        }
+      end
 
     m = a.manifest
 
     a.name == Atom.to_string(mod) and m.module == a.name and m.format == 1 and
-      m.exports == [export] and m.types == [] and m.tests == [] and
+      m.exports == exports and m.types == [] and m.tests == [] and
       Registry.hash(entry.source) == m.source_sha256 and Registry.hash(a.beam) == m.beam_sha256 and
-      surface?(a.beam, mod, fun, [{dep, :verify, 1}])
+      surface?(a.beam, mod, functions, edges)
   rescue
     KeyError -> false
   end
 
-  defp surface?(beam, mod, fun, edges) do
+  defp surface?(beam, mod, functions, edges) do
     case :beam_lib.chunks(beam, [:exports, :imports]) do
       {:ok, {^mod, [exports: exports, imports: imports]}} ->
-        Enum.sort(exports) == Enum.sort([{fun, 1} | @metadata]) and
-          Enum.sort(imports) == Enum.sort(edges ++ @info)
+        Enum.sort(exports) == Enum.sort(Enum.map(functions, &{&1, 1}) ++ @metadata) and
+          Enum.sort(imports) == Enum.sort(edges ++ @info) and
+          forwarders?(beam, mod, functions, edges)
 
       _ ->
         false
     end
   end
+
+  # Two operations share the same import set even when their targets are
+  # reversed. On the pinned toolchain each must be a direct tail call.
+  defp forwarders?(_, _, [_], _), do: true
+
+  defp forwarders?(beam, mod, [:issue, :verify], edges) do
+    case :beam_disasm.file(beam) do
+      {:beam_file, ^mod, _, _, _, code} ->
+        Enum.all?(edges, fn {dep, action, 1} ->
+          case List.keyfind(code, action, 1) do
+            {:function, ^action, 1, _, instructions} ->
+              Enum.reject(instructions, &metadata?/1) ==
+                [{:call_ext_only, 1, {:extfunc, dep, action, 1}}]
+
+            _ ->
+              false
+          end
+        end)
+
+      _ ->
+        false
+    end
+  end
+
+  defp metadata?({:line, _}), do: true
+  defp metadata?({:label, _}), do: true
+  defp metadata?({:func_info, _, _, _}), do: true
+  defp metadata?(_), do: false
 
   def accept(
         %{outcome: {:ok, :unit}, observed: {:ok, :unit}, calls: 1, receipt: :observed},
