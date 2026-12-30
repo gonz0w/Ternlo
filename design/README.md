@@ -2,6 +2,8 @@
 
 Working draft 0.7 · Ternlo is a security-first concurrent language targeting BEAM. The command is `ternlo` and source files end in `.ternlo`. The [compiler guide](../compiler/README.md) describes the implemented subset. Treat unimplemented designs as proposals. [GitHub Issues](https://github.com/gonz0w/Ternlo/issues) owns live work.
 
+New here? [Write a first program](../docs/start.md) or [follow the design decisions](../docs/decisions.md) from typed failures to crash recovery. For M19, see [event compatibility](m19-events.md), [persistent actors](m19-persistent.md), [discovery](m19-discovery.md), [mailboxes](../examples/mailbox/README.md) and [transfers](../examples/durable/saga/README.md).
+
 The [M18 implementation profile](m18.md) covers durability and recovery on top of the [M17 compiler and runtime](m17.md).
 
 ## Decisions already made
