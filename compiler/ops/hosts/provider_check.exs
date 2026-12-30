@@ -32,9 +32,12 @@ defmodule Ternlo.ProviderCheck do
     Ecosystem.check_lock!(root, bytes, expected, :offline)
   end
 
-  # The separate inert host is absent when running the check-only script.
+  # The separate host is absent when running the check-only script.
   @compile {:no_warn_undefined, Ternlo.ProviderLoader}
-  def load_inert(root, pins) do
+  def load_inert(root, pins), do: load(root, pins, :inert)
+  def load_otp(root, pins), do: load(root, pins, :otp)
+
+  defp load(root, pins, profile) do
     alias Ternlo.ProviderLoader
 
     with true <- ProviderLoader.fresh?(),
@@ -46,9 +49,10 @@ defmodule Ternlo.ProviderCheck do
              expected,
              :offline
            ),
-         true <- Map.put(ProviderLoader.identity(), "lock", Registry.hash(expected)) == pins,
+         true <-
+           Map.put(ProviderLoader.identity(profile), "lock", Registry.hash(expected)) == pins,
          {:ok, artifacts} <- Ternlo.Project.compile(entries),
-         {:ok, binaries} <- ProviderLoader.validate(entries, artifacts, pins),
+         {:ok, binaries} <- ProviderLoader.validate(entries, artifacts, pins, profile),
          true <- ProviderLoader.fresh?(),
          :ok <- :code.atomic_load(binaries) do
       :loaded
