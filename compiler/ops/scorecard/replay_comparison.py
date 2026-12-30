@@ -38,8 +38,8 @@ def rebuild(revision, root):
     return root / "beam"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(revisions=REVISIONS, extra_profile=None, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--profile", type=Path)
     action.add_argument("--guests", type=Path)
@@ -55,10 +55,13 @@ def main():
                 "ELIXIR_ERL_OPTIONS", "MIX_BUILD_PATH", "MIX_ENV"):
         os.environ.pop(key, None)
     results = {}
-    for name, revision in REVISIONS.items():
+    for name, revision in revisions.items():
         with tempfile.TemporaryDirectory() as tmp:
+            if args.guests:
+                start = time.monotonic()
             out = rebuild(revision, Path(tmp))
             if args.guests:
+                print(f"{name} clean rebuild and check {time.monotonic()-start:.3f}s", flush=True)
                 results[name] = campaign.bundle(out)
             else:
                 modules = ("ternlo_persistent", "warehouse.stock", "bench.sum")
@@ -67,6 +70,8 @@ def main():
                     "bytes": {m: (out / (m + ".beam")).stat().st_size for m in modules},
                     "profile": json.loads(campaign.local(out, 1, "score_driver:run(1,0,profile)", False))
                 }
+                if extra_profile:
+                    extra_profile(out, results[name])
     if args.guests:
         campaign.compare(results, target, deadline)
     else:

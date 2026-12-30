@@ -6,6 +6,13 @@ import campaign
 
 
 class CampaignTest(unittest.TestCase):
+    def test_decision_variants(self):
+        import decision_comparison as decisions
+        self.assertEqual(list(decisions.REVISIONS), ["base", "guards", "tags"])
+        self.assertEqual(len(set(decisions.REVISIONS.values())), 3)
+        for rev in decisions.REVISIONS.values():
+            self.assertRegex(rev, r"^[a-f0-9]{40}$")
+
     def test_rotate_builds_inside_each_guest_turn(self):
         builds = {"base": b"a", "loop": b"b", "direct": b"c"}
         turns = list(campaign.schedule(builds))

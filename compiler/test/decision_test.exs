@@ -1,26 +1,8 @@
 defmodule Ternlo.DecisionTest do
   use ExUnit.Case
 
-  @source """
-  module bench.route
-
-  pub pure fn choose(code: Int, load: Int) -> Option<Int> {
-      match code {
-          1 if load < 50 => Some(1),
-          1 if load >= 90 => Some(2),
-          2 => Some(3),
-          _ => None,
-      }
-  }
-
-  pub pure fn checked(code: Int, n: Int) -> Option<Int> {
-      match code {
-          1 if n != 0 => Some(n),
-          2 if 10 / n > 1 => Some(10 / n),
-          _ => None,
-      }
-  }
-  """
+  @external_resource "ops/scorecard/route.ternlo"
+  @source File.read!(@external_resource)
 
   test "dispatch agrees with ordered clauses and evaluates only reached guards" do
     run_vm("""
