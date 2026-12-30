@@ -1,0 +1,52 @@
+module warehouse.workflow
+import warehouse.audit as audit
+import warehouse.transfer as saga
+
+pure fn valid(a: Int, h: Int) -> Bool {
+    a >= 0 && h >= 0 && a + h <= 120
+}
+
+/// A zero checkpoint is the database seed, never a user-supplied snapshot.
+pub pure fn restore(depot: Int, seq: Int, available: Int, held: Int, tail: List<String>, head: Int) -> Option<(Int, Int)> {
+    let seed = seq != 0 || (available == 100 && held == 0)
+    if seed && valid(available, held) {
+        let base = if seq == 0 { None } else { Some((seq, (available, held))) }
+        match audit.recover_persistent(depot, base, tail, head) {
+            Some(pair) => {
+                let (a, h) = pair
+                if valid(a, h) { Some(pair) } else { None }
+            },
+            None => None,
+        }
+    } else {
+        None
+    }
+}
+
+/// A reservation has destination zero. A failed credit alone schedules a refund.
+pub pure fn plan(phase: String, destination: Int, n: Int, a: Int, h: Int) -> Option<(Bool, Int, String)> {
+    let request = destination >= 0 && destination <= 3 && n > 0 && n <= 10000
+    if request && valid(a, h) {
+        match phase {
+            "debit" => {
+                let next = if destination == 0 { "done" } else { "credit" }
+                if saga.permitted(saga.Debit, a, h, n) {
+                    Some((true, a - n, next))
+                } else {
+                    Some((false, a, "rejected"))
+                }
+            },
+            "credit" if destination != 0 => {
+                if saga.permitted(saga.Credit, a, h, n) {
+                    Some((true, a + n, "done"))
+                } else {
+                    Some((false, a, "refund"))
+                }
+            },
+            "refund" if destination != 0 && saga.permitted(saga.Refund, a, h, n) => Some((true, a + n, "compensated")),
+            _ => None,
+        }
+    } else {
+        None
+    }
+}
