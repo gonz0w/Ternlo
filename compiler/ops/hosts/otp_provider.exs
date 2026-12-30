@@ -112,6 +112,21 @@ defmodule Ternlo.OTPProvider do
 
   defp perform(v, job, action, input) do
     case {action, input} do
+      {:issue, {:handoff, source}} when is_reference(source) and source != job ->
+        # The new profile gives the synthetic recipient a separate lookup key.
+        case Vault.stage(v, job, :issue, :crypto.strong_rand_bytes(32)) do
+          {:staged, next} ->
+            {bytes, rest} = Map.pop!(next.recipient, job)
+            false = Map.has_key?(rest, source)
+            {:staged, %{next | recipient: Map.put(rest, source, bytes)}}
+
+          other ->
+            other
+        end
+
+      {:verify_handoff, {expected, source}} ->
+        {Vault.compare(v, expected, :session, Map.get(v.recipient, source)), v}
+
       {a, nil} when a in [:issue, :rotate, :proof] ->
         Vault.stage(v, job, a, :crypto.strong_rand_bytes(32))
 

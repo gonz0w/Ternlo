@@ -41,6 +41,16 @@ defmodule Ternlo.ProviderLoader do
           "bootstrap" => host_files(~w(provider_loader.exs provider_check.exs inert_vm.exs))
         })
 
+      :live_handoff ->
+        Map.merge(common, %{
+          "profile" => "ternlo-handoff-otp-1",
+          "bootstrap" =>
+            host_files(
+              ~w(provider_loader.exs provider_check.exs live_handoff_vm.exs live_handoff.exs)
+            ),
+          "broker" => host_files(~w(handoff_broker.exs cross_request.exs otp_provider.exs))
+        })
+
       :handoff ->
         Map.merge(common, %{
           "profile" => "ternlo-handoff-model-1",
@@ -69,6 +79,7 @@ defmodule Ternlo.ProviderLoader do
         :inert -> "inert_provider.erl"
         :otp -> "checked_provider.erl"
         :handoff -> "handoff_provider.erl"
+        :live_handoff -> "live_handoff_provider.erl"
       end
 
     path = Path.join(__DIR__, file) |> String.to_charlist()
@@ -88,6 +99,9 @@ defmodule Ternlo.ProviderLoader do
       {:erlang, :monotonic_time, 1}
     ]
 
+  defp edges(:live_handoff),
+    do: [{Ternlo.LiveHandoff, :issue, 1}, {Ternlo.LiveHandoff, :verify, 1}]
+
   defp edges(:handoff),
     do: [{Ternlo.CheckedHandoff, :issue, 1}, {Ternlo.CheckedHandoff, :verify, 1}]
 
@@ -96,8 +110,8 @@ defmodule Ternlo.ProviderLoader do
   def validate(entries, artifacts, pins, profile \\ :inert)
 
   def validate([app, member], [a, m], pins, profile) do
-    actions = if profile == :handoff, do: [:issue, :verify], else: [:verify]
-    root = if profile == :handoff, do: actions, else: [:run]
+    actions = if profile in [:handoff, :live_handoff], do: [:issue, :verify], else: [:verify]
+    root = if profile in [:handoff, :live_handoff], do: actions, else: [:run]
     adapter = adapter(profile)
 
     with true <- Registry.hash(adapter) == pins["adapter"],

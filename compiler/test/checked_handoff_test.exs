@@ -51,7 +51,7 @@ defmodule Ternlo.CheckedHandoffTest do
             ~w(ERL_COMPILER_OPTIONS ERL_AFLAGS ERL_FLAGS ERL_ZFLAGS ERL_LIBS ERL_PATH ELIXIR_ERL_OPTIONS ERL_CRASH_DUMP),
           do: {k, nil}
 
-    script = Path.expand("../ops/hosts/handoff_vm.exs", __DIR__)
+    script = Path.expand("../ops/hosts/#{Map.get(c, :vm, "handoff_vm.exs")}", __DIR__)
 
     {out, 0} =
       System.cmd(
@@ -72,6 +72,30 @@ defmodule Ternlo.CheckedHandoffTest do
       )
 
     String.trim(out)
+  end
+
+  defp live(c) do
+    pins = Map.put(ProviderLoader.identity(:live_handoff), "lock", c.pins["lock"])
+    Map.merge(c, %{vm: "live_handoff_vm.exs", pins: pins})
+  end
+
+  test "live OTP issuance drains and the issuer exits before checked verification", c do
+    c = live(c)
+    assert launch(c, "valid", c.pins) == "live_verified"
+
+    for mode <- ~w(missing unrelated transferred wrong_action revoked revoked_after) do
+      assert launch(c, mode, c.pins) == "live_denied"
+    end
+  end
+
+  test "live handoff rejects model pins and mismatched host or provider before startup", c do
+    live = live(c)
+    assert launch(live, "valid", c.pins) == "not_started"
+
+    for key <- ~w(adapter bootstrap broker lock) do
+      assert Map.has_key?(live.pins, key)
+      assert launch(live, "valid", Map.put(live.pins, key, "changed")) == "not_started"
+    end
   end
 
   test "compiled issue, observed issuer exit and independent compiled verify", c do
