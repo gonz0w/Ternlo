@@ -1,4 +1,6 @@
+import io
 import unittest
+from contextlib import redirect_stdout
 from copy import deepcopy
 import score
 
@@ -15,6 +17,19 @@ class ScoreTest(unittest.TestCase):
         for bad in [[1]*4, [0]*5, [float("nan")]*5]:
             with self.assertRaises(ValueError):
                 score.verdict(bad)
+
+    def test_frozen_table(self):
+        data = score.read(score.DATA / "m20/baseline.json")
+        rows = score.sessions(data)
+        self.assertEqual(len(rows), 72)
+        self.assertEqual(data["sessions"][0]["erts"], "17.1.4")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            score.table(rows, score.WIDTHS)
+        self.assertEqual(output.getvalue().count("| parity |"), 9)
+        self.assertEqual(output.getvalue().count("| miss |"), 15)
+        report = (score.DATA.parent / "M20-BASELINE.md").read_text()
+        self.assertIn(output.getvalue(), report)
 
     def test_history(self):
         raw = score.read(score.M19)

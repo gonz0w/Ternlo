@@ -12,6 +12,7 @@ Read the [project policy](PROJECT.md) and [working instructions](AGENTS.md). Fin
 | How are packages approved? | `compiler/PACKAGES.md`, `examples/rest-packages/` | Lock audit, clean and warm builds, registry probe |
 | How do actors reconnect? | [Discovery and replay](design/m19-discovery.md) | `compiler/test/discovery_test.exs` and the local warehouse probe |
 | How do transfers recover? | [Warehouse sagas](examples/durable/saga/README.md) | `compiler/test/saga_test.exs` and the local three-VM probe |
+| How do I compare BEAM performance? | [Scorecard](compiler/ops/scorecard/README.md) and [baseline](compiler/M20-BASELINE.md) | From `compiler/`, run `python3 -B ops/scorecard/test_score.py` and `python3 -B ops/scorecard/campaign.py`. Timing needs separate approval. |
 | How does the migrated warehouse recover? | [Worker and measurement guide](design/m19-warehouse.md) | `compiler/test/warehouse_test.exs` and `python3 -B ops/hosts/warehouse_check.py` from `compiler/` |
 | How do services recover? | `examples/durable/README.md`, `compiler/M18-RESULTS.md` | Local tests first. Obtain owner approval for live recovery work. |
 
