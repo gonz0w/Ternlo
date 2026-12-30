@@ -47,7 +47,7 @@ defmodule Ternlo.Forms do
       {:attribute, 1, :module, symbol(ir.name)},
       {:attribute, 1, :compile, :no_auto_import},
       {:attribute, 1, :export, exports ++ extra}
-      | adapters ++ Enum.map(ir.functions, &function/1)
+      | adapters ++ Enum.flat_map(ir.functions, &functions/1)
     ]
   end
 
@@ -67,6 +67,63 @@ defmodule Ternlo.Forms do
   defp any(l), do: {:var, l, :_}
   defp clause(l, patterns, body), do: {:clause, l, patterns, [], [body]}
   defp remote(l, name, args), do: {:call, l, {:remote, l, atom(l, :erlang), atom(l, name)}, args}
+
+  # Specialize only ordinary generated recovery adapters. Instrumented
+  # functions and the traced API retain the runtime path.
+  defp functions(%{body: %{op: :runtime, args: {{:recover, {actor, every}}, _}}} = f)
+       when not is_map_key(f, :breakpoint) do
+    l = f.line
+    prefix = "$" <> actor <> "$"
+    loop = symbol(prefix <> "replay")
+    init = {:call, l, atom(l, symbol(prefix <> "init")), []}
+    [n, state, rows, head, next, event, tail] = Enum.map(1..7, &var(l, &1))
+    zero = {:integer, l, 0}
+    none = atom(l, :none)
+    reject = fn arity -> clause(l, List.duplicate(any(l), arity), none) end
+    start = fn pos, value -> {:call, l, atom(l, loop), [pos, value, rows, head]} end
+    checkpoint = {:tuple, l, [atom(l, :some), {:tuple, l, [n, state]}]}
+    valid_head = [remote(l, :is_integer, [head]), {:op, l, :>=, head, zero}]
+
+    valid_checkpoint =
+      valid_head ++
+        [
+          remote(l, :is_integer, [n]),
+          {:op, l, :>, n, zero},
+          {:op, l, :"=<", n, head},
+          {:op, l, :"=:=", {:op, l, :rem, n, {:integer, l, every}}, zero}
+        ]
+
+    adapter =
+      {:function, l, symbol(f.name), 3,
+       [
+         {:clause, l, [none, rows, head], [valid_head], [start.(zero, init)]},
+         {:clause, l, [checkpoint, rows, head], [valid_checkpoint], [start.(n, state)]},
+         reject.(3)
+       ]}
+
+    row = {:cons, l, {:tuple, l, [next, event]}, tail}
+
+    guards = [
+      {:op, l, :"=:=", next, {:op, l, :+, n, {:integer, l, 1}}},
+      {:op, l, :"=<", next, head}
+    ]
+
+    updated = {:call, l, atom(l, symbol(prefix <> "apply")), [state, event]}
+    advance = {:call, l, atom(l, loop), [next, updated, tail, head]}
+    result = {:tuple, l, [atom(l, :some), state]}
+
+    replay =
+      {:function, l, loop, 4,
+       [
+         clause(l, [head, state, {nil, l}, head], result),
+         {:clause, l, [n, state, row, head], [guards], [advance]},
+         reject.(4)
+       ]}
+
+    [adapter, replay]
+  end
+
+  defp functions(f), do: [function(f)]
 
   defp function(f) do
     l = f.line

@@ -69,6 +69,20 @@ defmodule Ternlo.PersistentTest do
     """)
   end
 
+  test "the generated replay loop calls the local reducer directly and stays private" do
+    assert {:ok, artifact} = Ternlo.compile(@counter)
+
+    run_vm([artifact], [], """
+    M='durable.counter',
+    {beam_file,M,Exports,_,_,Functions}=beam_disasm:file(code:which(M)),
+    false=lists:keymember('$Counter$replay',1,Exports),
+    [{function,_,4,_,Code}]=[F || F={function,'$Counter$replay',4,_,_}<-Functions],
+    true=lists:member({call,2,{M,'$Counter$apply',2}},Code),
+    []=[I || I<-Code, is_tuple(I), lists:member(element(1,I),[call_fun,call_fun2])],
+    halt(0).
+    """)
+  end
+
   test "native declaration generates checked pure adapters" do
     assert {:ok, a} =
              Ternlo.compile(
