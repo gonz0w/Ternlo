@@ -103,6 +103,12 @@ defmodule Ternlo.ProviderLoaderTest do
     assert launch(c, Map.put(c.pins, "operator", revised)) == inspect({:rejected, []})
   end
 
+  test "a pending member rejects the atomic load after validation without starting execution",
+       c do
+    assert launch(c, c.pins, "pending") ==
+             inspect({{:rejected, :atomic_attempted, :no_execution}, []})
+  end
+
   test "independent watchdog bounds a stalled owner" do
     {pid, ref} = spawn_monitor(fn -> Process.sleep(:infinity) end)
     assert ProviderLoader.watch(pid, ref, 10) == :rejected

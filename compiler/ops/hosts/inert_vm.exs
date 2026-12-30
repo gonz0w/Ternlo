@@ -9,6 +9,47 @@ if mode == "collision" do
   end
 end
 
+# A pending module passes both freshness checks, but OTP refuses the batch.
+pending =
+  if mode == "pending" do
+    Process.register(self(), :inert_fixture_owner)
+
+    task =
+      Task.async(fn ->
+        defmodule :member do
+          @on_load :wait
+          def wait do
+            send(:inert_fixture_owner, {:pending, self()})
+
+            receive do
+              :release -> :ok
+            after
+              15_000 -> :error
+            end
+          end
+        end
+      end)
+
+    receive do
+      {:pending, pid} ->
+        true = Ternlo.ProviderLoader.fresh?()
+        # Count calls only in this isolated VM. Never capture arguments.
+        session = :trace.session_create(:inert_load, self(), [])
+
+        for mfa <- [
+              {:code, :atomic_load, 1},
+              {Ternlo.ProviderLoader, :owner, 0},
+              {Ternlo.ProviderLoader, :runner, 2}
+            ] do
+          1 = :trace.function(session, mfa, true, [:call_count])
+        end
+
+        {task, pid, session}
+    after
+      5000 -> exit(:pending_timeout)
+    end
+  end
+
 pins = JSON.decode!(json)
 
 result =
@@ -29,5 +70,28 @@ result =
     result
   end
 
+# Observe the module table before allowing the synthetic member to finish.
 loaded = for m <- [:app, :member, :"std.provider"], :code.is_loaded(m) != false, do: m
+
+result =
+  if pending do
+    {task, pid, session} = pending
+
+    try do
+      true = Process.alive?(pid)
+      {:call_count, 1} = :trace.info(session, {:code, :atomic_load, 1}, :call_count)
+      {:call_count, 0} = :trace.info(session, {Ternlo.ProviderLoader, :owner, 0}, :call_count)
+      {:call_count, 0} = :trace.info(session, {Ternlo.ProviderLoader, :runner, 2}, :call_count)
+      false = :code.is_loaded(Ternlo.OTPBroker)
+      false = :code.is_loaded(Ternlo.OTPProvider)
+      {result, :atomic_attempted, :no_execution}
+    after
+      :trace.session_destroy(session)
+      send(pid, :release)
+      {:module, :member, _, _} = Task.await(task)
+    end
+  else
+    result
+  end
+
 IO.inspect({result, loaded}, limit: :infinity)
