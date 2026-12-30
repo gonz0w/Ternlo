@@ -45,6 +45,8 @@ defmodule Ternlo.ProviderCheck do
 
   def load_handoff(root, pins), do: load(root, pins, :handoff)
 
+  def load_live_handoff(root, pins), do: load(root, pins, :live_handoff)
+
   defp load(root, pins, profile) do
     alias Ternlo.ProviderLoader
 
@@ -74,6 +76,8 @@ defmodule Ternlo.ProviderCheck do
   # Read the closed graph directly. Never enter the registry solver, Project cache
   # or execution during resolution and ordinary verification.
   defp snapshot(root), do: snapshot(root, :verify)
+
+  defp snapshot(root, :live_handoff), do: snapshot(root, :handoff)
 
   defp snapshot(root, profile) do
     caps = if profile == :handoff, do: ["provider_issue" | @caps], else: @caps
