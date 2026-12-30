@@ -46,6 +46,14 @@ outcome separately from the compiled return. The owner requires exactly
 one matching observation before the cutoff and normal runner termination.
 The launcher watches the owner independently with a five-second limit.
 
+The pending-load test holds a synthetic member in its OTP load callback.
+Both freshness checks pass while the module is pending. The child VM uses
+call counters to confirm one atomic load attempt and zero owner or runner
+calls. It checks that all three targets and the OTP broker and provider
+remain unloaded before releasing the fixture. The counters collect no
+arguments. The callback belongs only to the test fixture and never enters
+the approved batch.
+
 The reuse test probes the inert adapter separately in a disposable VM.
 No real grant, store, entropy provider or broker participates. Synthetic
 observations establish call routing only. Live commit receipts, setup and
