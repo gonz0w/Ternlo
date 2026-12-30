@@ -1,6 +1,6 @@
 %% Common driver. All rows and expectations are constructed before timing.
 -module(recovery_bench).
--export([run/2]).
+-export([run/2, languages/0, cases/1, sample/4, repeat/2]).
 
 languages() ->
     [{ternlo,fun 'warehouse.workflow':plan/5,fun 'warehouse.stock':stock_recover/3},
@@ -17,7 +17,7 @@ decisions() ->
      {<<"refund">>,2,11,90,10,none},
      {<<"done">>,2,11,90,10,none}].
 
-cases() ->
+cases(Languages) ->
     Cycle=[{'Reserve',2},{'Refund',2},{'Reserve',1},{'Release',1},{'Credit',2},
            {'Debit',1},{'Credit',1},{'Debit',1},{'Credit',1},{'Debit',1},{'Credit',1},{'Debit',1}],
     Rows=lists:zip(lists:seq(1,602),lists:append(lists:duplicate(50,Cycle))++
@@ -36,7 +36,7 @@ cases() ->
           end,D) end,
           cold=>fun()-> {some,{93,0}}=Replay(none,Rows,602) end,
           snapshot=>fun()-> {some,{93,0}}=Replay(Base,Tail,602) end}
-    end || {Name,Plan,Replay} <- languages()].
+    end || {Name,Plan,Replay} <- Languages].
 
 repeat(0,_) -> ok;
 repeat(N,F) -> F(),repeat(N-1,F).
@@ -56,7 +56,7 @@ rounds(Cases,Offset) ->
 
 run(Id,Mode) ->
     1=erlang:system_info(schedulers_online),
-    Cs=cases(),
+    Cs=cases(languages()),
     case Mode of
         check ->
             [repeat(1,maps:get(K,C)) || C<-Cs,K<-[decision,cold,snapshot]],
