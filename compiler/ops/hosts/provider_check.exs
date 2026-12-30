@@ -26,6 +26,12 @@ defmodule Ternlo.ProviderCheck do
     Registry.hash(bytes)
   end
 
+  def resolve_handoff(root) do
+    {bytes, _} = snapshot(root, :handoff)
+    Registry.replace(Path.join(root, "ternlo.lock"), bytes)
+    Registry.hash(bytes)
+  end
+
   def verify(root) do
     {expected, _} = snapshot(root)
     bytes = Registry.read(Path.join(root, "ternlo.lock"))
@@ -37,11 +43,15 @@ defmodule Ternlo.ProviderCheck do
   def load_inert(root, pins), do: load(root, pins, :inert)
   def load_otp(root, pins), do: load(root, pins, :otp)
 
+  def load_handoff(root, pins), do: load(root, pins, :handoff)
+
+  def load_live_handoff(root, pins), do: load(root, pins, :live_handoff)
+
   defp load(root, pins, profile) do
     alias Ternlo.ProviderLoader
 
     with true <- ProviderLoader.fresh?(),
-         {expected, entries} <- snapshot(root),
+         {expected, entries} <- snapshot(root, profile),
          :ok <-
            Ecosystem.check_lock!(
              root,
@@ -65,12 +75,26 @@ defmodule Ternlo.ProviderCheck do
 
   # Read the closed graph directly. Never enter the registry solver, Project cache
   # or execution during resolution and ordinary verification.
-  defp snapshot(root) do
-    app = package(root, @root, "root", "member")
+  defp snapshot(root), do: snapshot(root, :verify)
+
+  defp snapshot(root, :live_handoff), do: snapshot(root, :handoff)
+
+  defp snapshot(root, profile) do
+    caps = if profile == :handoff, do: ["provider_issue" | @caps], else: @caps
+    manifest = %{@root | "capabilities" => caps, "allow" => %{"member" => caps}}
+    app = package(root, manifest, "root", "member")
     packages = directory(root, "packages", ["member"])
-    member = package(Path.join(packages, "member"), @member, "workspace", "std.provider")
-    api = provider()
-    checked = check(member.source, "member", "verify", "std.provider", api)
+
+    member =
+      package(
+        Path.join(packages, "member"),
+        %{@member | "capabilities" => caps},
+        "workspace",
+        "std.provider"
+      )
+
+    api = provider(profile)
+    checked = check(member.source, "member", "verify", "std.provider", api, profile)
 
     entry =
       check(
@@ -78,11 +102,12 @@ defmodule Ternlo.ProviderCheck do
         "app",
         "run",
         "member",
-        Map.put(api, "member", Imports.interface(checked))
+        Map.put(api, "member", Imports.interface(checked)),
+        profile
       )
 
     lock =
-      Ecosystem.lock_data(@root, %{"app" => app, "member" => member}, %{}) |> Registry.encode()
+      Ecosystem.lock_data(manifest, %{"app" => app, "member" => member}, %{}) |> Registry.encode()
 
     {lock,
      [
@@ -123,28 +148,76 @@ defmodule Ternlo.ProviderCheck do
 
   # Import only declaration nodes. The provider has no body, implementation,
   # or globally registered types. Both paths use normal imported-call effects.
-  defp provider do
-    {:ok, tree} =
-      Ternlo.parse("""
+  defp provider(profile) do
+    extra =
+      if profile == :handoff,
+        do: """
+        pub opaque type IssueGrant { HiddenIssue }
+        pub fn issue(g: IssueGrant) -> Result<Unit, ProviderError> { () }
+        """,
+        else: ""
+
+    tree =
+      parse("""
       module spec
       pub opaque type VerifyGrant { Hidden }
       pub type ProviderError { Rejected, Unavailable, UnknownOutcome }
       pub fn verify#{@signature} { () }
+      #{extra}
       """)
 
-    [grant, error, fun] = tree.fields.items
+    items =
+      Enum.map(tree.fields.items, fn
+        %{kind: :function} = fun ->
+          name = "std.provider." <> fun.fields.name.text
+          fun = put_in(fun.fields.name.text, name)
+          put_in(fun.fields.body, nil)
 
-    grant = %{
-      grant
-      | kind: :opaque,
-        fields: Map.take(grant.fields, [:name, :public, :attributes, :params])
-    }
+        %{fields: %{name: %{text: "ProviderError"}}} = error ->
+          error
 
-    fun = put_in(fun.fields.name.text, "std.provider.verify")
-    %{"std.provider" => [grant, error, put_in(fun.fields.body, nil)]}
+        grant ->
+          %{
+            grant
+            | kind: :opaque,
+              fields: Map.take(grant.fields, [:name, :public, :attributes, :params])
+          }
+      end)
+
+    %{"std.provider" => items}
   end
 
-  defp check(source, mod, name, dependency, api) do
+  # Keep the new fixture closed to these two literal forwarders.
+  defp check(source, mod, _, dependency, api, :handoff) do
+    call = if dependency == "std.provider", do: "provider", else: "member"
+
+    expected = """
+    module #{mod}
+    import #{dependency}
+    pub fn issue(g: IssueGrant) -> Result<Unit, ProviderError> { #{call}.issue(g) }
+    pub fn verify(g: VerifyGrant) -> Result<Unit, ProviderError> { #{call}.verify(g) }
+    """
+
+    unless source == expected, do: fail("unexpected handoff declaration")
+
+    case Checker.check(parse(source), source, api) do
+      {:error, [d | _]} ->
+        fail(d.code)
+
+      {:ok, checked} ->
+        for {action, type} <- [{"issue", "IssueGrant"}, {"verify", "VerifyGrant"}],
+            key <- [action, dependency <> "." <> action] do
+          signature = %{args: [type], result: @result, pure: false}
+
+          unless Map.take(checked.functions[key], Map.keys(signature)) == signature,
+            do: fail("invalid signature")
+        end
+
+        checked
+    end
+  end
+
+  defp check(source, mod, name, dependency, api, _) do
     tree = parse(source)
     expected = parse("module #{mod}\nimport #{dependency}\npub fn #{name}#{@signature} { () }")
     unless declaration(tree) == declaration(expected), do: fail("unexpected declaration")
