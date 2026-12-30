@@ -813,12 +813,21 @@ defmodule Ternlo.Forms do
         {:case, l, subject, clauses}
 
       [{pat, guard, body} | rest] ->
-        next = var(l, "Next#{elem(pat.span, 0)}")
-        continuation = {:fun, l, {:clauses, [clause(l, [], cases(subject, rest))]}}
-        resume = {:call, l, next, []}
+        {setup, resume} = fallback(subject, pat, rest)
         test = branch(guard.line, emit(guard), emit(body), resume)
         fallback = [clause(pat.line, [emit(pat)], test), clause(l, [any(l)], resume)]
-        {:block, l, [{:match, l, next, continuation}, {:case, l, subject, clauses ++ fallback}]}
+        {:block, l, setup ++ [{:case, l, subject, clauses ++ fallback}]}
     end
+  end
+
+  # Both paths may share a constant directly. Keep one lazy continuation
+  # for everything else so suffix code and bindings are never duplicated.
+  defp fallback(_, _, [{%{op: :wildcard}, nil, %{op: :variant, args: {_, []}} = tag}]),
+    do: {[], emit(tag)}
+
+  defp fallback({:var, l, _} = subject, pat, rest) do
+    next = var(l, "Next#{elem(pat.span, 0)}")
+    continuation = {:fun, l, {:clauses, [clause(l, [], cases(subject, rest))]}}
+    {[{:match, l, next, continuation}], {:call, l, next, []}}
   end
 end

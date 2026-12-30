@@ -42,6 +42,10 @@ defmodule Ternlo.DecisionTest do
     no_continuations("choose")
   end
 
+  test "faulting guards can return a terminal constant without a continuation" do
+    no_continuations("checked")
+  end
+
   defp no_continuations(name) do
     run_vm("""
     {beam_file,M,_,_,_,Fs}=beam_disasm:file(code:which(M)),
