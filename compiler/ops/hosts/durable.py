@@ -7,6 +7,7 @@ import secrets
 import sys
 import re
 import shlex
+import shutil
 import subprocess
 import tarfile
 import time
@@ -18,7 +19,7 @@ src = BASE.parent / "examples/durable"
 schema = "wh18_" + secrets.token_hex(6)
 active = {}
 report = {"schema": schema, "commands": []}
-paths = {1: src / "src", 2: out / "v2src"}
+paths = {1: src, 2: out / "m19-v2src"}
 
 
 def sql(statement):
@@ -52,23 +53,26 @@ def wait_for(fn, seconds=16):
 
 def build():
     out.mkdir(parents=True, exist_ok=True)
-    paths[2].mkdir(exist_ok=True)
-    base = (paths[1] / "ledger.ternlo").read_text()
+    for file in src.rglob("*.ternlo"):
+        target = paths[2] / file.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, target)
+    base = (src / "src/ledger.ternlo").read_text()
     signature = "fn revision() -> Int { 1 }"
     assert base.count(signature) == 1
-    (paths[2] / "ledger.ternlo").write_text(base.replace(signature, "fn revision() -> Int { 2 }"))
+    (paths[2] / "src/ledger.ternlo").write_text(base.replace(signature, "fn revision() -> Int { 2 }"))
     for v, path in paths.items():
-        if not (out / f"v{v}").exists():
+        if not (out / f"m19-v{v}").exists():
             subprocess.run(
-                ["bin/ternlo", "build", "--out", str(out / f"v{v}"), str(path)],
+                ["bin/ternlo", "build", "--out", str(out / f"m19-v{v}"), str(path)],
                 cwd=BASE,
                 check=True,
             )
     for v, path in paths.items():
         subprocess.run(
-            ["bin/ternlo", "verify", str(path), str(out / f"v{v}")], cwd=BASE, check=True
+            ["bin/ternlo", "verify", str(path), str(out / f"m19-v{v}")], cwd=BASE, check=True
         )
-    subprocess.run(["bin/ternlo", "compat", str(out / "v1"), str(out / "v2")], cwd=BASE, check=True)
+    subprocess.run(["bin/ternlo", "compat", str(out / "m19-v1"), str(out / "m19-v2")], cwd=BASE, check=True)
     subprocess.run(
         [
             "erlc",
@@ -87,7 +91,7 @@ def start(i, v, kill_key=None):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for f in [
-            *sorted((out / f"v{v}").iterdir()),
+            *sorted((out / f"m19-v{v}").iterdir()),
             *[out / f"{m}.beam" for m in ("warehouse_store", "durable_http", "ternlo_peer")],
         ]:
             tar.add(f, f.name)
