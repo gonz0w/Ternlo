@@ -10,6 +10,9 @@ python3 -B ops/hosts/test_discovery_check.py
 python3 -B ops/hosts/saga_check.py
 python3 -B ops/hosts/test_warehouse_check.py
 python3 -B ops/hosts/warehouse_check.py
+python3 -B ops/scorecard/test_score.py
+python3 -B ops/scorecard/test_campaign.py
+python3 -B ops/scorecard/campaign.py
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
   mix test --warnings-as-errors --include mailbox_pg --include linux_worker

@@ -1,0 +1,109 @@
+"""Untimed local verification by default. Guest timing requires explicit approval."""
+import argparse
+import json
+from pathlib import Path
+import secrets
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import score
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "hosts"))
+from vm import BASE, IDS, ssh
+from deploy import healthy
+from warehouse_check import BENCH, SQL, admit, bundle, command, expired, local
+
+
+def build(tmp):
+    source = tmp / "src"
+    out = tmp / "beam"
+    shutil.copytree(SQL.parent, source)
+    shutil.copy(HERE / "counter.ternlo", source)
+    for args in (["build", "--out", out, source], ["verify", source, out]):
+        subprocess.run(["bin/ternlo", *args], cwd=BASE, check=True, timeout=45)
+    subprocess.run(["erlc", "-Werror", "-o", out, BENCH / "recovery_bench.erl",
+                    BENCH / "warehouse_erlang.erl", HERE / "boundary.erl",
+                    HERE / "score_driver.erl"], check=True, timeout=20)
+    subprocess.run(["elixirc", "--warnings-as-errors", "-pa", out, "-o", out,
+                    BENCH / "warehouse_elixir.ex", HERE / "boundary.ex"], check=True, timeout=20)
+    local(out, 1, "ok=score_driver:run(1,0,check)", False)
+    return out
+
+
+def collect(data, target, deadline):
+    directory = "/dev/shm/ternlo-score-" + secrets.token_hex(12)
+    reports = []
+    with target.open("x") as fp:
+        if not all(healthy(i) for i in IDS):
+            raise RuntimeError("unhealthy guest before start")
+        try:
+            for run in range(5):
+                for shift in range(3):
+                    admit(deadline)
+                    guest = IDS[(shift + run) % 3]
+                    args = command(f"score_driver:run({guest},{run},measure)")
+                    cmd = f"""set -eu
+umask 077
+mkdir {directory}
+trap 'rm -rf -- {directory}' EXIT
+cd {directory}
+tar xzmf -
+chown service:service . *.beam
+export ERL_CRASH_DUMP=/dev/null
+timeout -k 2 30 runuser -u service -- {shlex.join(args)}
+"""
+                    report = json.loads(ssh(guest, cmd, data, timeout=38))
+                    score.require(report["guest"] == guest and report["run"] == run, "identity")
+                    score.summarize(report, guest, run, score.WIDTHS)
+                    if reports:
+                        score.require(report["erts"] == reports[0]["erts"], "mixed ERTS")
+                    reports.append(report)
+                    print(f"Session {run + 1} guest {guest} complete", flush=True)
+        finally:
+            failures = []
+            for i in IDS:
+                try:
+                    ssh(i, f"test ! -e {directory}", timeout=4)
+                except (OSError, subprocess.SubprocessError):
+                    failures.append(f"scratch {i}")
+                if not healthy(i):
+                    failures.append(f"health {i}")
+            if failures:
+                raise RuntimeError("postflight failed " + ", ".join(failures))
+        raw = {"sessions": reports}
+        score.sessions(raw)
+        json.dump(raw, fp, separators=(",", ":"))
+        fp.write("\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--guests", type=Path)
+    mode.add_argument("--profile", type=Path)
+    args = parser.parse_args()
+    if args.guests:
+        deadline = time.monotonic() + 550
+        signal.signal(signal.SIGALRM, expired)
+        signal.alarm(550)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = build(Path(tmp))
+        if args.guests:
+            collect(bundle(out), args.guests, deadline)
+        elif args.profile:
+            results = json.loads(local(out, 1, "score_driver:run(1,0,profile)", False))
+            with args.profile.open("x") as fp:
+                json.dump(results, fp, indent=2)
+                fp.write("\n")
+        else:
+            print("All scorecard oracles passed")
+
+
+if __name__ == "__main__":
+    main()

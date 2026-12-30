@@ -1,0 +1,194 @@
+[
+  {
+    "reductions": 329151,
+    "language": "ternlo",
+    "allocated_words": 348160,
+    "operations": 32768,
+    "vm_collections": 50,
+    "workload": "decision"
+  },
+  {
+    "reductions": 184692,
+    "language": "elixir",
+    "allocated_words": 348160,
+    "operations": 32768,
+    "vm_collections": 50,
+    "workload": "decision"
+  },
+  {
+    "reductions": 184697,
+    "language": "erlang",
+    "allocated_words": 348160,
+    "operations": 32768,
+    "vm_collections": 50,
+    "workload": "decision"
+  },
+  {
+    "reductions": 542547,
+    "language": "ternlo",
+    "allocated_words": 462720,
+    "operations": 128,
+    "vm_collections": 67,
+    "workload": "cold"
+  },
+  {
+    "reductions": 232741,
+    "language": "elixir",
+    "allocated_words": 462720,
+    "operations": 128,
+    "vm_collections": 67,
+    "workload": "cold"
+  },
+  {
+    "reductions": 232745,
+    "language": "erlang",
+    "allocated_words": 462720,
+    "operations": 128,
+    "vm_collections": 67,
+    "workload": "cold"
+  },
+  {
+    "reductions": 411086,
+    "language": "ternlo",
+    "allocated_words": 245760,
+    "operations": 16384,
+    "vm_collections": 59,
+    "workload": "snapshot"
+  },
+  {
+    "reductions": 197869,
+    "language": "elixir",
+    "allocated_words": 245760,
+    "operations": 16384,
+    "vm_collections": 59,
+    "workload": "snapshot"
+  },
+  {
+    "reductions": 197878,
+    "language": "erlang",
+    "allocated_words": 245760,
+    "operations": 16384,
+    "vm_collections": 59,
+    "workload": "snapshot"
+  },
+  {
+    "reductions": 328512,
+    "language": "ternlo",
+    "allocated_words": 348160,
+    "operations": 32768,
+    "vm_collections": 85,
+    "workload": "shared_decision"
+  },
+  {
+    "reductions": 243179,
+    "language": "elixir",
+    "allocated_words": 348160,
+    "operations": 32768,
+    "vm_collections": 85,
+    "workload": "shared_decision"
+  },
+  {
+    "reductions": 243180,
+    "language": "erlang",
+    "allocated_words": 348160,
+    "operations": 32768,
+    "vm_collections": 85,
+    "workload": "shared_decision"
+  },
+  {
+    "reductions": 542601,
+    "language": "ternlo",
+    "allocated_words": 462720,
+    "operations": 128,
+    "vm_collections": 113,
+    "workload": "shared_cold"
+  },
+  {
+    "reductions": 542602,
+    "language": "elixir",
+    "allocated_words": 462720,
+    "operations": 128,
+    "vm_collections": 113,
+    "workload": "shared_cold"
+  },
+  {
+    "reductions": 542603,
+    "language": "erlang",
+    "allocated_words": 462720,
+    "operations": 128,
+    "vm_collections": 113,
+    "workload": "shared_cold"
+  },
+  {
+    "reductions": 411094,
+    "language": "ternlo",
+    "allocated_words": 245760,
+    "operations": 16384,
+    "vm_collections": 60,
+    "workload": "shared_snapshot"
+  },
+  {
+    "reductions": 411095,
+    "language": "elixir",
+    "allocated_words": 245760,
+    "operations": 16384,
+    "vm_collections": 60,
+    "workload": "shared_snapshot"
+  },
+  {
+    "reductions": 411096,
+    "language": "erlang",
+    "allocated_words": 245760,
+    "operations": 16384,
+    "vm_collections": 60,
+    "workload": "shared_snapshot"
+  },
+  {
+    "reductions": 464007,
+    "language": "ternlo",
+    "allocated_words": 395520,
+    "operations": 256,
+    "vm_collections": 97,
+    "workload": "holdout"
+  },
+  {
+    "reductions": 199768,
+    "language": "elixir",
+    "allocated_words": 395520,
+    "operations": 256,
+    "vm_collections": 58,
+    "workload": "holdout"
+  },
+  {
+    "reductions": 200448,
+    "language": "erlang",
+    "allocated_words": 395520,
+    "operations": 256,
+    "vm_collections": 97,
+    "workload": "holdout"
+  },
+  {
+    "reductions": 332302,
+    "language": "ternlo",
+    "allocated_words": 768,
+    "operations": 256,
+    "vm_collections": 0,
+    "workload": "counter"
+  },
+  {
+    "reductions": 332302,
+    "language": "elixir",
+    "allocated_words": 768,
+    "operations": 256,
+    "vm_collections": 0,
+    "workload": "counter"
+  },
+  {
+    "reductions": 332302,
+    "language": "erlang",
+    "allocated_words": 768,
+    "operations": 256,
+    "vm_collections": 0,
+    "workload": "counter"
+  }
+]

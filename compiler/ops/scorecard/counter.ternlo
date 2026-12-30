@@ -1,0 +1,7 @@
+module bench.sum
+
+pub persistent actor Counter {
+    state total: Int = 0
+    snapshot every 3
+    apply(amount: Int) { total + amount }
+}
