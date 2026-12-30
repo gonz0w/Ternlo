@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [checked replay measurements](M20-REPLAY.md) for the untraced runtime, generated reducer loops and their comparison with the original implementation.
+
 See the [M20 performance baseline](M20-BASELINE.md) and [scorecard guide](ops/scorecard/README.md) to compare replay and decision costs on BEAM.
 
 See the [three-guest recovery results](M19-RESULTS.md) for worker takeover and matched Ternlo, Elixir and Erlang replay measurements.
