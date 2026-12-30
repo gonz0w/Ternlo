@@ -25,10 +25,11 @@ With OTP 29, inspect `beam_disasm:file/1` on each module and include generated f
 |---|---:|---:|---:|
 | Workflow BEAM bytes | 1,832 | 1,768 | 1,712 |
 | Route BEAM bytes | 948 | 796 | 744 |
-| Warehouse reductions per decision | 10.045 | 9.670 | 9.420 |
+| Warehouse reductions per decision (`decision`) | 10.045 | 9.670 | 9.420 |
+| Warehouse reductions per decision (`shared_decision`) | 10.025 | 9.654 | 9.407 |
 | Route reductions per decision | 7.409 | 6.009 | 6.009 |
 
-The matched warehouse references used 7.421 reductions per decision and the route references used 6.003. Traced heap words per operation including the harness were 10.625 for warehouse and 0.600 for route in every language and build. Reductions include accounting overhead. The [measurement guide](ops/scorecard/README.md) explains why these counts cannot establish elapsed speed.
+The standalone warehouse references used 5.636 reductions per decision in Elixir and 5.637 in Erlang. Both used 7.421 with the shared helper and 6.003 for route. Traced heap words per operation including the harness were 10.625 for warehouse and 0.600 for route in every language and build. Reductions include accounting overhead. The [measurement guide](ops/scorecard/README.md) explains why these counts cannot establish elapsed speed.
 
 ## Reproduction
 
