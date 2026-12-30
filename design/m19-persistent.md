@@ -1,5 +1,7 @@
 # Persistent actors on BEAM
 
+See [checked replay measurements](../compiler/M20-REPLAY.md) for the untraced runtime, generated reducer loops and their comparison with the original implementation.
+
 A persistent actor reconstructs a state from a trusted journal. It owns a disposable projection of committed events. The host owns storage, decides what to commit and supplies the stream identity, head and snapshot. This keeps database access out of the reducer.
 
 ## Run the example

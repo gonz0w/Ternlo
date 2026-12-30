@@ -10,6 +10,79 @@ defmodule Ternlo.PersistentTest do
   }
   """
 
+  test "untraced recovery skips trace bookkeeping" do
+    {:beam_file, :ternlo_persistent, _, _, _, functions} =
+      :beam_disasm.file(:code.which(:ternlo_persistent))
+
+    assert {:function, :replay, 5, _, code} =
+             Enum.find(functions, &match?({:function, :replay, 5, _, _}, &1))
+
+    refute Enum.any?(code, &match?({:call, _, {:ternlo_persistent, :mark, _}}, &1))
+  end
+
+  test "generated and runtime recovery agree with the trace and independent arithmetic" do
+    assert {:ok, artifact} =
+             Ternlo.compile(
+               @counter <>
+                 """
+                 pub persistent actor Pair {
+                     state sums: (Int, Int) = (4, 0)
+                     snapshot every 5
+                     apply(n: Int) {
+                         let (a, b) = sums
+                         (a + n, b + 1)
+                     }
+                 }
+                 """
+             )
+
+    run_vm([artifact], [], """
+    Length=20000,
+    Rows=[{I,I} || I<-lists:seq(1,Length)],
+    Sum=fun(N) -> N*(N+1) div 2 end,
+    lists:foreach(fun({Fast,Trace,Step,Expected,Every}) ->
+      Init=fun() -> Expected(0) end,
+      Cases=[
+        {none,[],0,{some,Init()}},
+        {none,Rows,Length,{some,Expected(Length)}},
+        {{some,{15,Expected(15)}},lists:nthtail(15,Rows),Length,{some,Expected(Length)}},
+        {{some,{Every,Expected(Every)}},[],Every,{some,Expected(Every)}},
+        {{some,{1,Init()}},[],1,none},{{some,{0,Init()}},[],0,none},
+        {{some,{15,Init()}},[],14,none},{{some,{15.0,Init()}},[],15,none},
+        {bad,[],0,none},{none,[],-1,none},{none,[],0.0,none},
+        {none,[{1,1},{3,3}],3,none},{none,[{1,1},{1,1}],2,none},
+        {none,[{1.0,1}],1,none},{none,[{1,1}|bad],1,none},
+        {none,[bad],1,none},{none,[{1,1}],2,none},{none,[{1,bad}],0,none}
+      ],
+      lists:foreach(fun({B,R,H,Want}) ->
+        Want=Fast(B,R,H),
+        Want=ternlo_persistent:recover(Init,Step,Every,B,R,H),
+        {Want,Decisions}=Trace(B,R,H),
+        {Want,Decisions}=ternlo_persistent:recover_trace(Init,Step,Every,B,R,H)
+      end,Cases)
+    end,[
+      {fun 'durable.counter':counter_recover/3,fun 'durable.counter':counter_recover_trace/3,
+       fun(A,N)->A+N end,Sum,3},
+      {fun 'durable.counter':pair_recover/3,fun 'durable.counter':pair_recover_trace/3,
+       fun({A,B},N)->{A+N,B+1} end,fun(N)->{4+Sum(N),N} end,5}
+    ]),halt(0).
+    """)
+  end
+
+  test "the generated replay loop calls the local reducer directly and stays private" do
+    assert {:ok, artifact} = Ternlo.compile(@counter)
+
+    run_vm([artifact], [], """
+    M='durable.counter',
+    {beam_file,M,Exports,_,_,Functions}=beam_disasm:file(code:which(M)),
+    false=lists:keymember('$Counter$replay',1,Exports),
+    [{function,_,4,_,Code}]=[F || F={function,'$Counter$replay',4,_,_}<-Functions],
+    true=lists:member({call,2,{M,'$Counter$apply',2}},Code),
+    []=[I || I<-Code, is_tuple(I), lists:member(element(1,I),[call_fun,call_fun2])],
+    halt(0).
+    """)
+  end
+
   test "native declaration generates checked pure adapters" do
     assert {:ok, a} =
              Ternlo.compile(

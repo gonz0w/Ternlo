@@ -31,6 +31,21 @@ class ScoreTest(unittest.TestCase):
         report = (score.DATA.parent / "M20-BASELINE.md").read_text()
         self.assertIn(output.getvalue(), report)
 
+    def test_replay_comparison_evidence(self):
+        directory = score.DATA / "m20/replay"
+        baseline = score.sessions(score.read(directory.parent / "baseline.json"))
+        reports = {}
+        for name in ("base", "loop", "direct"):
+            raw = score.read(directory / (name + ".json"))
+            self.assertEqual(raw["sessions"][0]["erts"], "17.1.4")
+            reports[name] = score.sessions(raw)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            score.table(reports["direct"], score.WIDTHS, baseline)
+        report = (score.DATA.parent / "M20-REPLAY.md").read_text()
+        self.assertIn(output.getvalue(), report)
+        self.assertNotIn("investigate", output.getvalue())
+
     def test_history(self):
         raw = score.read(score.M19)
         rows = score.history(raw)

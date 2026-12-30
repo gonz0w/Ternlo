@@ -6,6 +6,28 @@ import campaign
 
 
 class CampaignTest(unittest.TestCase):
+    def test_rotate_builds_inside_each_guest_turn(self):
+        builds = {"base": b"a", "loop": b"b", "direct": b"c"}
+        turns = list(campaign.schedule(builds))
+        self.assertEqual(len(turns), 45)
+        self.assertEqual([t[2] for t in turns[:9]], [bytes([c]) for c in b"abcbcacab"])
+        self.assertEqual([name for _, g, _, name in turns[::3] if g == 1],
+                         ["base", "loop", "direct", "base", "loop"])
+        for variant in builds:
+            order = [(run, guest) for run, guest, _, key in turns if key == variant]
+            self.assertEqual(order, [(r, (r + i) % 3 + 1) for r in range(5) for i in range(3)])
+
+    @patch("campaign.healthy", return_value=True)
+    @patch("campaign.ssh")
+    def test_partial_variant_failure_stops_every_arm(self, ssh, health):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "out"
+            ssh.side_effect = [TimeoutError("first"), "", "", ""]
+            with self.assertRaises(TimeoutError):
+                campaign.compare({"a": b"a", "b": b"b"}, target, float("inf"))
+            self.assertEqual(ssh.call_count, 4)
+            self.assertEqual(target.read_bytes(), b"")
+
     @patch("campaign.healthy", return_value=True)
     @patch("campaign.ssh")
     def test_abort_once_and_verify_all(self, ssh, health):

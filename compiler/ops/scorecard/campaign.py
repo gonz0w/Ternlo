@@ -36,19 +36,34 @@ def build(tmp):
     return out
 
 
+def schedule(builds):
+    names = list(builds)
+    for run in range(5):
+        for shift in range(len(IDS)):
+            guest = IDS[(shift + run) % len(IDS)]
+            # Vary the first build even when the first guest rotates too.
+            first = (shift + 2 * run) % len(names)
+            for name in names[first:] + names[:first]:
+                yield run, guest, builds[name], name
+
+
 def collect(data, target, deadline):
+    compare({"single": data}, target, deadline)
+
+
+def compare(builds, target, deadline):
+    score.require(bool(builds), "empty campaign")
     directory = "/dev/shm/ternlo-score-" + secrets.token_hex(12)
-    reports = []
+    reports = {name: {"sessions": []} for name in builds}
+    version = None
     with target.open("x") as fp:
         if not all(healthy(i) for i in IDS):
             raise RuntimeError("unhealthy guest before start")
         try:
-            for run in range(5):
-                for shift in range(3):
-                    admit(deadline)
-                    guest = IDS[(shift + run) % 3]
-                    args = command(f"score_driver:run({guest},{run},measure)")
-                    cmd = f"""set -eu
+            for run, guest, data, name in schedule(builds):
+                admit(deadline)
+                args = command(f"score_driver:run({guest},{run},measure)")
+                cmd = f"""set -eu
 umask 077
 mkdir {directory}
 trap 'rm -rf -- {directory}' EXIT
@@ -58,13 +73,14 @@ chown service:service . *.beam
 export ERL_CRASH_DUMP=/dev/null
 timeout -k 2 30 runuser -u service -- {shlex.join(args)}
 """
-                    report = json.loads(ssh(guest, cmd, data, timeout=38))
-                    score.require(report["guest"] == guest and report["run"] == run, "identity")
-                    score.summarize(report, guest, run, score.WIDTHS)
-                    if reports:
-                        score.require(report["erts"] == reports[0]["erts"], "mixed ERTS")
-                    reports.append(report)
-                    print(f"Session {run + 1} guest {guest} complete", flush=True)
+                report = json.loads(ssh(guest, cmd, data, timeout=38))
+                score.require(report["guest"] == guest and report["run"] == run, "identity")
+                score.summarize(report, guest, run, score.WIDTHS)
+                if version is None:
+                    version = report["erts"]
+                score.require(report["erts"] == version, "mixed ERTS")
+                reports[name]["sessions"].append(report)
+                print(f"{name} session {run + 1} guest {guest} complete", flush=True)
         finally:
             failures = []
             for i in IDS:
@@ -76,8 +92,9 @@ timeout -k 2 30 runuser -u service -- {shlex.join(args)}
                     failures.append(f"health {i}")
             if failures:
                 raise RuntimeError("postflight failed " + ", ".join(failures))
-        raw = {"sessions": reports}
-        score.sessions(raw)
+        for data in reports.values():
+            score.sessions(data)
+        raw = reports["single"] if list(reports) == ["single"] else reports
         json.dump(raw, fp, separators=(",", ":"))
         fp.write("\n")
 
