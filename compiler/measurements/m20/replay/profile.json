@@ -1,0 +1,608 @@
+{
+  "base": {
+    "revision": "c8f8c5438f2a0fa6a25110b69609e72d93054512",
+    "bytes": {
+      "ternlo_persistent": 6372,
+      "warehouse.stock": 1160,
+      "bench.sum": 1012
+    },
+    "profile": [
+      {
+        "reductions": 329151,
+        "language": "ternlo",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 184692,
+        "language": "elixir",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 184697,
+        "language": "erlang",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 542547,
+        "language": "ternlo",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 232741,
+        "language": "elixir",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 232745,
+        "language": "erlang",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 411086,
+        "language": "ternlo",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 197869,
+        "language": "elixir",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 197878,
+        "language": "erlang",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 328512,
+        "language": "ternlo",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 243179,
+        "language": "elixir",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 243180,
+        "language": "erlang",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 542601,
+        "language": "ternlo",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 542602,
+        "language": "elixir",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 542603,
+        "language": "erlang",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 411094,
+        "language": "ternlo",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 411095,
+        "language": "elixir",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 411096,
+        "language": "erlang",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 464007,
+        "language": "ternlo",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 97,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 199768,
+        "language": "elixir",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 58,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 200448,
+        "language": "erlang",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 97,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 332302,
+        "language": "ternlo",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      },
+      {
+        "reductions": 332302,
+        "language": "elixir",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      },
+      {
+        "reductions": 332302,
+        "language": "erlang",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      }
+    ]
+  },
+  "loop": {
+    "revision": "34082f5282d268846310b70671f3762720a15314",
+    "bytes": {
+      "ternlo_persistent": 6952,
+      "warehouse.stock": 1160,
+      "bench.sum": 1012
+    },
+    "profile": [
+      {
+        "reductions": 329151,
+        "language": "ternlo",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 184692,
+        "language": "elixir",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 184697,
+        "language": "erlang",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 387923,
+        "language": "ternlo",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 232741,
+        "language": "elixir",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 232745,
+        "language": "erlang",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 278616,
+        "language": "ternlo",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 197869,
+        "language": "elixir",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 197878,
+        "language": "erlang",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 328512,
+        "language": "ternlo",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 243179,
+        "language": "elixir",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 243180,
+        "language": "erlang",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 387674,
+        "language": "ternlo",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 387684,
+        "language": "elixir",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 387693,
+        "language": "erlang",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 278725,
+        "language": "ternlo",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 278737,
+        "language": "elixir",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 278753,
+        "language": "erlang",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 332532,
+        "language": "ternlo",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 97,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 199768,
+        "language": "elixir",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 58,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 200448,
+        "language": "erlang",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 97,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 199694,
+        "language": "ternlo",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      },
+      {
+        "reductions": 199694,
+        "language": "elixir",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      },
+      {
+        "reductions": 199694,
+        "language": "erlang",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      }
+    ]
+  },
+  "direct": {
+    "revision": "4b717677194885b707f05d5db65a1e2947be1d36",
+    "bytes": {
+      "ternlo_persistent": 6952,
+      "warehouse.stock": 1464,
+      "bench.sum": 1308
+    },
+    "profile": [
+      {
+        "reductions": 329151,
+        "language": "ternlo",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 184692,
+        "language": "elixir",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 184697,
+        "language": "erlang",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 50,
+        "workload": "decision"
+      },
+      {
+        "reductions": 387795,
+        "language": "ternlo",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 232741,
+        "language": "elixir",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 232745,
+        "language": "erlang",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 67,
+        "workload": "cold"
+      },
+      {
+        "reductions": 262458,
+        "language": "ternlo",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 197869,
+        "language": "elixir",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 197878,
+        "language": "erlang",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 59,
+        "workload": "snapshot"
+      },
+      {
+        "reductions": 328512,
+        "language": "ternlo",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 243179,
+        "language": "elixir",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 243180,
+        "language": "erlang",
+        "allocated_words": 348160,
+        "operations": 32768,
+        "vm_collections": 85,
+        "workload": "shared_decision"
+      },
+      {
+        "reductions": 387547,
+        "language": "ternlo",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 387684,
+        "language": "elixir",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 387693,
+        "language": "erlang",
+        "allocated_words": 462720,
+        "operations": 128,
+        "vm_collections": 113,
+        "workload": "shared_cold"
+      },
+      {
+        "reductions": 262569,
+        "language": "ternlo",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 278737,
+        "language": "elixir",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 278753,
+        "language": "erlang",
+        "allocated_words": 245760,
+        "operations": 16384,
+        "vm_collections": 60,
+        "workload": "shared_snapshot"
+      },
+      {
+        "reductions": 332278,
+        "language": "ternlo",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 96,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 199768,
+        "language": "elixir",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 58,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 200448,
+        "language": "erlang",
+        "allocated_words": 395520,
+        "operations": 256,
+        "vm_collections": 97,
+        "workload": "holdout"
+      },
+      {
+        "reductions": 199438,
+        "language": "ternlo",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      },
+      {
+        "reductions": 199694,
+        "language": "elixir",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      },
+      {
+        "reductions": 199694,
+        "language": "erlang",
+        "allocated_words": 768,
+        "operations": 256,
+        "vm_collections": 0,
+        "workload": "counter"
+      }
+    ]
+  }
+}
