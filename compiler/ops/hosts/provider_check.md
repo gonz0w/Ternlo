@@ -34,4 +34,4 @@ continue to reject this capability.
 The check-only entries return no checked code and perform no lowering,
 loading, grant issuance or provider calls. The separate
 [inert binding](provider_loader.md) consumes the same private snapshot only
-after approval. The [OTP experiment](otp_broker.md) remains separate.
+after approval. The [checked OTP host](checked_otp.md) uses a separate execution profile.

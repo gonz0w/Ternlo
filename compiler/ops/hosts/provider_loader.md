@@ -58,5 +58,5 @@ The reuse test probes the inert adapter separately in a disposable VM.
 No real grant, store, entropy provider or broker participates. Synthetic
 observations establish call routing only. Live commit receipts, setup and
 verification drains, domain loss and provider shutdown require the separate
-[OTP path](otp_broker.md). To roll back this gate, revert the inert loader,
+[checked OTP path](checked_otp.md). To roll back this gate, revert the inert loader,
 fixture, tests, notes and checker snapshot refactor together.

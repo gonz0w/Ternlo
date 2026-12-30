@@ -1,5 +1,5 @@
 defmodule Ternlo.ProviderLoader do
-  @moduledoc "Inert fixture only, invoked in a disposable VM."
+  @moduledoc "Fixed synthetic profiles for a disposable VM."
   alias Ternlo.Registry
   @adapter :"std.provider"
   @targets [:app, :member, @adapter]
@@ -16,7 +16,7 @@ defmodule Ternlo.ProviderLoader do
     |> Registry.hash()
   end
 
-  def identity do
+  def identity(profile \\ :inert) do
     escript = System.find_executable("escript")
 
     bin = Path.join([to_string(:code.root_dir()), "erts-#{:erlang.system_info(:version)}", "bin"])
@@ -25,26 +25,42 @@ defmodule Ternlo.ProviderLoader do
       {System.otp_release(), :erlang.system_info(:version),
        :erlang.system_info(:system_architecture), :compile.module_info(:md5), System.version()}
 
-    %{
-      "profile" => "ternlo-inert-1",
+    common = %{
       "compiler" => files(Path.wildcard(Application.app_dir(:ternlo, "ebin/*.beam"))),
       "emulator" => files(Enum.map(~w(beam.smp erlexec), &Path.join(bin, &1))),
       "runtime" => Registry.hash(:erlang.term_to_binary(runtime)),
       "worker" => files([Application.app_dir(:ternlo, "priv/compile.escript")]),
       "escript" => Registry.hash([escript, File.read!(escript)]),
-      "bootstrap" =>
-        files(
-          Enum.map(
-            ~w(provider_loader.exs provider_check.exs inert_vm.exs),
-            &Path.join(__DIR__, &1)
-          )
-        ),
-      "adapter" => Registry.hash(adapter())
+      "adapter" => Registry.hash(adapter(profile))
     }
+
+    case profile do
+      :inert ->
+        Map.merge(common, %{
+          "profile" => "ternlo-inert-1",
+          "bootstrap" => host_files(~w(provider_loader.exs provider_check.exs inert_vm.exs))
+        })
+
+      :otp ->
+        Map.merge(common, %{
+          "profile" => "ternlo-otp-1",
+          "bootstrap" =>
+            host_files(~w(provider_loader.exs provider_check.exs otp_vm.exs checked_otp.exs)),
+          "broker" => host_files(~w(otp_broker.exs otp_domain.exs otp_provider.exs))
+        })
+    end
   end
 
-  defp adapter do
-    path = Path.join(__DIR__, "inert_provider.erl") |> String.to_charlist()
+  defp host_files(names), do: files(Enum.map(names, &Path.join(__DIR__, &1)))
+
+  defp adapter(profile) do
+    file =
+      case profile do
+        :inert -> "inert_provider.erl"
+        :otp -> "checked_provider.erl"
+      end
+
+    path = Path.join(__DIR__, file) |> String.to_charlist()
 
     {:ok, @adapter, beam} =
       :compile.noenv_file(path, [:binary, :deterministic, :no_error_module_mismatch])
@@ -52,32 +68,38 @@ defmodule Ternlo.ProviderLoader do
     beam
   end
 
-  def validate([app, member], [a, m], pins) do
-    adapter = adapter()
+  defp edges(:inert),
+    do: [
+      {:erlang, :+, 2},
+      {:erlang, :get, 1},
+      {:erlang, :erase, 1},
+      {:erlang, :put, 2},
+      {:erlang, :monotonic_time, 1}
+    ]
+
+  defp edges(:otp), do: [{Ternlo.CheckedOTP, :verify, 1}]
+
+  def validate(entries, artifacts, pins, profile \\ :inert)
+
+  def validate([app, member], [a, m], pins, profile) do
+    adapter = adapter(profile)
 
     with true <- Registry.hash(adapter) == pins["adapter"],
-         true <-
-           surface?(adapter, @adapter, :verify, [
-             {:erlang, :+, 2},
-             {:erlang, :get, 1},
-             {:erlang, :erase, 1},
-             {:erlang, :put, 2},
-             {:erlang, :monotonic_time, 1}
-           ]),
+         true <- surface?(adapter, @adapter, :verify, edges(profile)),
          true <- compiled?(app, a, :app, :run, :member),
          true <- compiled?(member, m, :member, :verify, @adapter) do
       {:ok,
        [
          {:app, ~c"checked-app", a.beam},
          {:member, ~c"checked-member", m.beam},
-         {@adapter, ~c"inert-provider", adapter}
+         {@adapter, ~c"checked-provider", adapter}
        ]}
     else
       _ -> :rejected
     end
   end
 
-  def validate(_, _, _), do: :rejected
+  def validate(_, _, _, _), do: :rejected
 
   def compiled?(entry, a, mod, fun, dep) do
     export = %{

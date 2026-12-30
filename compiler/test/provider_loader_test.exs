@@ -53,7 +53,8 @@ defmodule Ternlo.ProviderLoaderTest do
             ~w(ERL_COMPILER_OPTIONS ERL_AFLAGS ERL_FLAGS ERL_ZFLAGS ERL_LIBS ERL_PATH ELIXIR_ERL_OPTIONS ERL_CRASH_DUMP),
           do: {k, nil}
 
-    script = Path.expand("../ops/hosts/inert_vm.exs", __DIR__)
+    vm = if mode in ["renew", "revoke"], do: "otp_vm.exs", else: "inert_vm.exs"
+    script = Path.expand("../ops/hosts/#{vm}", __DIR__)
 
     {out, 0} =
       System.cmd(
@@ -74,6 +75,28 @@ defmodule Ternlo.ProviderLoaderTest do
       )
 
     String.trim(out)
+  end
+
+  defp otp_pins(c), do: Map.put(ProviderLoader.identity(:otp), "lock", c.pins["lock"])
+
+  test "compiled OTP verification renews once and revoked authority makes no second write", c do
+    pins = otp_pins(c)
+    assert launch(c, pins, "renew") == "verified"
+    assert launch(c, pins, "revoke") == "denied"
+    assert Enum.all?(@targets, &(:code.is_loaded(&1) == false))
+  end
+
+  test "OTP launch rejects inert or changed pins before loading any provider", c do
+    pins = otp_pins(c)
+    assert launch(c, c.pins, "renew") == "not_started"
+
+    for k <- ~w(profile broker adapter bootstrap lock worker escript) do
+      assert Map.has_key?(pins, k)
+      assert launch(c, Map.put(pins, k, "changed"), "renew") == "not_started"
+    end
+
+    File.write!(Path.join(c.root, "ternlo.approved"), "invalid")
+    assert launch(c, pins, "renew") == "not_started"
   end
 
   test "only a fresh VM loads both checked calls and the inert adapter", c do
