@@ -21,27 +21,74 @@ defmodule Ternlo.ProviderCheck do
   @result {"Result", ["Unit", "ProviderError"]}
 
   def resolve(root) do
-    bytes = lock(root)
+    {bytes, _} = snapshot(root)
     Registry.replace(Path.join(root, "ternlo.lock"), bytes)
     Registry.hash(bytes)
   end
 
   def verify(root) do
-    expected = lock(root)
+    {expected, _} = snapshot(root)
     bytes = Registry.read(Path.join(root, "ternlo.lock"))
     Ecosystem.check_lock!(root, bytes, expected, :offline)
   end
 
+  # The separate host is absent when running the check-only script.
+  @compile {:no_warn_undefined, Ternlo.ProviderLoader}
+  def load_inert(root, pins), do: load(root, pins, :inert)
+  def load_otp(root, pins), do: load(root, pins, :otp)
+
+  defp load(root, pins, profile) do
+    alias Ternlo.ProviderLoader
+
+    with true <- ProviderLoader.fresh?(),
+         {expected, entries} <- snapshot(root),
+         :ok <-
+           Ecosystem.check_lock!(
+             root,
+             Registry.read(Path.join(root, "ternlo.lock")),
+             expected,
+             :offline
+           ),
+         true <-
+           Map.put(ProviderLoader.identity(profile), "lock", Registry.hash(expected)) == pins,
+         {:ok, artifacts} <- Ternlo.Project.compile(entries),
+         {:ok, binaries} <- ProviderLoader.validate(entries, artifacts, pins, profile),
+         true <- ProviderLoader.fresh?(),
+         :ok <- :code.atomic_load(binaries) do
+      :loaded
+    else
+      _ -> :rejected
+    end
+  rescue
+    _ -> :rejected
+  end
+
   # Read the closed graph directly. Never enter the registry solver, Project cache
-  # or a compiler path that accepts entries for lowering.
-  defp lock(root) do
+  # or execution during resolution and ordinary verification.
+  defp snapshot(root) do
     app = package(root, @root, "root", "member")
     packages = directory(root, "packages", ["member"])
     member = package(Path.join(packages, "member"), @member, "workspace", "std.provider")
     api = provider()
     checked = check(member.source, "member", "verify", "std.provider", api)
-    check(app.source, "app", "run", "member", Map.put(api, "member", Imports.interface(checked)))
-    Ecosystem.lock_data(@root, %{"app" => app, "member" => member}, %{}) |> Registry.encode()
+
+    entry =
+      check(
+        app.source,
+        "app",
+        "run",
+        "member",
+        Map.put(api, "member", Imports.interface(checked))
+      )
+
+    lock =
+      Ecosystem.lock_data(@root, %{"app" => app, "member" => member}, %{}) |> Registry.encode()
+
+    {lock,
+     [
+       %{checked: entry, source: app.source, path: "app.ternlo"},
+       %{checked: checked, source: member.source, path: "member.ternlo"}
+     ]}
   end
 
   defp directory(root, name, files) do

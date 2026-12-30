@@ -79,6 +79,16 @@ defmodule Ternlo.OTPDomain do
   defp dispatch(%{available: false} = s, {:call, _, {:grant, _, _, _}}), do: {:unavailable, s}
   defp dispatch(%{available: false} = s, _), do: {:denied, s}
 
+  # The checked host budgets the entire handoff, including time in the mailbox.
+  defp dispatch(s, {:call, pid, {:grant_until, caller, action, until}})
+       when pid == s.owner and is_integer(until) do
+    if until <= s.now do
+      {:expired, s}
+    else
+      dispatch(s, {:call, pid, {:grant, caller, action, until - s.now}})
+    end
+  end
+
   defp dispatch(s, {:call, pid, {:grant, caller, action, ms}})
        when s.owner == pid and is_pid(caller) and node(caller) == node() and
               action in @actions and ms in 1..2000 do

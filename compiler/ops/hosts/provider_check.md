@@ -31,9 +31,7 @@ The lock records the imported name and the package hashes. It cannot approve
 a future host, adapter or executable profile. The normal package commands
 continue to reject this capability.
 
-No checked entries leave the experiment. It performs no lowering, loading,
-grant issuance or provider calls. The [OTP experiment](otp_broker.md) remains
-separate. Any execution experiment needs independent review and caller-side
-receipt confirmation before the runner exits. A lost confirmation leaves
-the outcome unknown. To remove this experiment, remove the script, its test
-and this note and revert the shared lock helper extraction.
+The check-only entries return no checked code and perform no lowering,
+loading, grant issuance or provider calls. The separate
+[inert binding](provider_loader.md) consumes the same private snapshot only
+after approval. The [checked OTP host](checked_otp.md) uses a separate execution profile.

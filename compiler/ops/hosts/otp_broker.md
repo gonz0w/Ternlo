@@ -36,6 +36,12 @@ a successful handoff for both session and proof presentation.
   models one fixed action. No bytes or digests are returned. Local process
   isolation assumes trusted BEAM code. No memory erasure guarantee is made.
 
+The [checked OTP host](checked_otp.md) also uses this private broker.
+Its owner can supply an absolute monotonic grant cutoff. The broker checks
+the remaining budget at dispatch. A separate owner-only finish operation
+requires a live domain with no pending job or drain and requests a normal
+provider exit. The original close operation remains available for teardown.
+
 ## Ordering and loss
 
 The broker serializes decisions. A private job reference identifies the
