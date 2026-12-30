@@ -788,24 +788,46 @@ defmodule Ternlo.Forms do
     {:case, l, test, [clause(l, [atom(l, true)], yes), clause(l, [atom(l, false)], no)]}
   end
 
-  # Use native case clauses up to the next guarded arm. Its suffix is a
-  # shared continuation for both pattern mismatch and a false guard. Unlike
-  # Erlang guards, an ordinary expression here may call helpers and fault.
+  # Erlang treats exceptions in guards as a mismatch. Only comparisons
+  # that cannot fault, even on foreign terms, can join the native clauses.
+  defp native_guard?(nil), do: true
+
+  defp native_guard?(%{op: :operator, args: {op, left, right}})
+       when op in ["==", "!=", "<", "<=", ">", ">="] do
+    left.op in [:local, :literal] and right.op in [:local, :literal]
+  end
+
+  defp native_guard?(_), do: false
+
   defp cases({:var, l, _} = subject, arms) do
-    {plain, guarded} = Enum.split_while(arms, fn {_, guard, _} -> is_nil(guard) end)
-    clauses = Enum.map(plain, fn {p, _, body} -> clause(p.line, [emit(p)], emit(body)) end)
+    {plain, guarded} = Enum.split_while(arms, fn {_, guard, _} -> native_guard?(guard) end)
+
+    clauses =
+      for {p, guard, body} <- plain do
+        tests = if guard, do: [[emit(guard)]], else: []
+        {:clause, p.line, [emit(p)], tests, [emit(body)]}
+      end
 
     case guarded do
       [] ->
         {:case, l, subject, clauses}
 
       [{pat, guard, body} | rest] ->
-        next = var(l, "Next#{elem(pat.span, 0)}")
-        continuation = {:fun, l, {:clauses, [clause(l, [], cases(subject, rest))]}}
-        resume = {:call, l, next, []}
+        {setup, resume} = fallback(subject, pat, rest)
         test = branch(guard.line, emit(guard), emit(body), resume)
         fallback = [clause(pat.line, [emit(pat)], test), clause(l, [any(l)], resume)]
-        {:block, l, [{:match, l, next, continuation}, {:case, l, subject, clauses ++ fallback}]}
+        {:block, l, setup ++ [{:case, l, subject, clauses ++ fallback}]}
     end
+  end
+
+  # Both paths may share a constant directly. Keep one lazy continuation
+  # for everything else so suffix code and bindings are never duplicated.
+  defp fallback(_, _, [{%{op: :wildcard}, nil, %{op: :variant, args: {_, []}} = tag}]),
+    do: {[], emit(tag)}
+
+  defp fallback({:var, l, _} = subject, pat, rest) do
+    next = var(l, "Next#{elem(pat.span, 0)}")
+    continuation = {:fun, l, {:clauses, [clause(l, [], cases(subject, rest))]}}
+    {[{:match, l, next, continuation}], {:call, l, next, []}}
   end
 end

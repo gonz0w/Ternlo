@@ -46,6 +46,37 @@ class ScoreTest(unittest.TestCase):
         self.assertIn(output.getvalue(), report)
         self.assertNotIn("investigate", output.getvalue())
 
+    def test_decision_comparison_evidence(self):
+        from statistics import median
+        from decision_comparison import REVISIONS
+
+        directory = score.DATA / "m20/decisions"
+        profiles = score.read(directory / "profile.json")
+        baseline = score.sessions(score.read(directory.parent / "baseline.json"))
+        runs = []
+        for name, revision in REVISIONS.items():
+            self.assertEqual(profiles[name]["revision"], revision)
+            raw = score.read(directory / (name + ".json"))
+            self.assertEqual(raw["sessions"][0]["erts"], "17.1.4")
+            runs.append(score.sessions(raw))
+
+        def saving(old, new):
+            return 100 * (1 - median(b[0] / a[0] for a, b in zip(old, new, strict=True)))
+
+        report = (score.DATA.parent / "M20-DECISIONS.md").read_text()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            score.table(runs[-1], score.WIDTHS, baseline)
+        self.assertIn(output.getvalue(), report)
+        for case in score.WIDTHS:
+            for guest in (1, 2, 3):
+                key = guest, case, "ternlo"
+                a, b, c = [run[key] for run in runs]
+                cells = [str(guest), case]
+                cells += [f"{score.center(x)[0]:.2f}" for x in [baseline[key], a, b, c]]
+                cells += [f"{saving(x,y):+.2f}%" for x, y in [(a,b), (b,c), (a,c)]]
+                self.assertIn("| " + " | ".join(cells) + " |", report)
+
     def test_history(self):
         raw = score.read(score.M19)
         rows = score.history(raw)
