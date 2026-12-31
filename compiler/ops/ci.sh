@@ -22,6 +22,7 @@ python3 -B ops/scorecard/drift.py
 python3 -B ops/scorecard/test_final.py
 python3 -B ops/scorecard/test_final_report.py
 python3 -B ops/scorecard/test_reducer.py
+python3 -B ops/scorecard/test_compile_cost.py
 python3 -B test/tools/launcher.py
 python3 -B ops/scorecard/final.py
 mix compile --warnings-as-errors

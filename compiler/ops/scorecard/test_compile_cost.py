@@ -1,6 +1,10 @@
+import hashlib
+from pathlib import Path
+import tempfile
 import unittest
 
 import compile_cost as c
+import compile_report as r
 
 
 class Costs(unittest.TestCase):
@@ -18,6 +22,19 @@ class Costs(unittest.TestCase):
             total += first
         self.assertEqual(total, 5)
         self.assertEqual(len(set(rows)), 40)
+
+    def test_archive(self):
+        data = r.load()
+        with tempfile.TemporaryDirectory() as scratch:
+            tmp = Path(scratch)
+            c.sources(tmp)
+            for name, digest in data["inputs"].items():
+                root = c.HERE if name.startswith("sensor.") else tmp
+                self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), digest)
+        self.assertIn(r.render(data), (r.score.DATA.parent / "M20-BUILDS.md").read_text())
+        data["revisions"]["base"] = "0"*40
+        with self.assertRaises(ValueError):
+            r.render(data)
 
     def test_reject_corrupt_records(self):
         rows = [[i, case, lang, 101, 112, 500] for i, case, lang in c.schedule()]
