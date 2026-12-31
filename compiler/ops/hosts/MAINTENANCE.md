@@ -83,3 +83,45 @@ resuming Patroni. If PostgreSQL is stopped under pause, require a reviewed
 recovery plan for that state. Never bootstrap a second primary. Confirm
 a single leader, two caught-up replicas, application readiness and expected
 data before re-enabling traffic. Start host services only once.
+
+## Controlled recovery from a clean shutdown under pause
+
+Use [cold_start.py](cold_start.py) only for the three-member lab described
+above, with separate maintenance authority and a single operator. The tool
+uses the existing pinned SSH channel. Keep all ingress, host controllers and
+other operators excluded. While held, withdraw the API enable flags on every
+guest and keep them absent across reboot. Fence the external network too.
+The flags alone cannot block local readers. Do not change the media, service
+configuration, membership or PostgreSQL options between these steps.
+
+1. After all three database stops and **before** stopping etcd, capture the
+   receipt below from the compiler directory. Set WRITER to the last verified
+   primary number and RECEIPT to a new file in private operator storage.
+   Require clean shutdown roles, matching checkpoint, timeline and system
+   identifier, the original three etcd identities and a shared pause.
+   Preserve the receipt with the shutdown evidence. Complete the remaining
+   shutdown barriers. Never reconstruct a missing receipt after boot.
+2. After the authorized cold boot verify the same disks and guests, healthy
+   quorum, fresh supervisors, all three Patroni members paused and stopped,
+   no leader, and no outside traffic. Run recover once with that receipt.
+
+```sh
+python3 -B ops/hosts/cold_start.py record "$WRITER" "$RECEIPT"
+# Complete the shutdown, cold boot and checks above before continuing.
+python3 -B ops/hosts/cold_start.py recover "$RECEIPT"
+```
+
+The tool starts the recorded primary with its prior PostgreSQL settings.
+[Paused Patroni](https://patroni.github.io/latest/pause.html) can reacquire
+the lock when that primary runs. Only then start the two recorded standbys
+in order. Require two streaming peers, one synchronous peer and replay
+through the writer's flushed WAL before resuming Patroni. Confirm management
+and replication again. The tool never promotes or initializes a node.
+
+On any error, leave the fence in place, including after a lost response.
+A subset of databases may be running or management may have resumed.
+Preserve evidence, inspect each member and obtain a reviewed recovery
+decision. Do not rerun the command. After success verify the expected data
+and a fresh checkpoint on both replicas. Enable the application behind the
+fence, check discovery, reader, API and gateway readiness on all nodes, then
+follow the authorized traffic and host service restoration plan above.
