@@ -1,4 +1,6 @@
 import unittest
+import io
+from contextlib import redirect_stdout
 from unittest.mock import patch
 from pathlib import Path
 import json
@@ -55,6 +57,19 @@ class Drift(unittest.TestCase):
                 d.collect(b"test", Path(tmp)/"out", float("inf"))
             self.assertEqual(ssh.call_count, 4)
             self.assertEqual([c.args[0] for c in ssh.call_args_list], [1,1,2,3])
+
+    def test_published_report(self):
+        directory = d.score.DATA / "m20/drift"
+        reports = {a: d.score.read(directory / (a + ".json")) for a in d.ARMS}
+        report = (d.score.DATA.parent / "M20-DRIFT.md").read_text()
+        for fn, args in [(d.history, ()), (d.summarize, (reports,))]:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                fn(*args)
+            self.assertIn(out.getvalue(), report)
+        reports["stream"]["sessions"][-1]["setup"]["resolution"] += 1
+        with self.assertRaisesRegex(ValueError, "mixed runtime or clock"):
+            d.verify(reports)
 
     def test_missing_arm(self):
         with self.assertRaises(ValueError):

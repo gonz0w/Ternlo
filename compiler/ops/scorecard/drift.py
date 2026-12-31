@@ -112,6 +112,19 @@ def summarize(reports):
                 print(i, case, lang, *costs, *effects)
 
 
+    print("\nVM case language late/early timing (original mixed stream fresh) "
+          "bytes/GC/reductions (mixed stream fresh)")
+    for i in (1, 2, 3):
+        for case in REPLAY:
+            for lang in score.LANGS:
+                def ratio(arm, col):
+                    return "%.3f" % median(deltas(reports[arm], i, case, lang, col))
+
+                print(i, case, lang, *(ratio(a, 2) for a in ARMS),
+                      *("/".join(ratio(a, c) for c in (5, 6, 4))
+                        for a in ("mixed", "stream", "fresh")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -139,6 +152,9 @@ def main():
             print("single bundle SHA-256", hashlib.sha256(data).hexdigest(), flush=True)
             collect(data, args.guests, deadline)
         else:
+            subprocess.run(["erlc", "-Werror", "-o", out, campaign.HERE / "mailbox_probe.erl"],
+                           check=True, timeout=20)
+            print(campaign.local(out, 1, "ok=mailbox_probe:check()", False).strip())
             print("All recovery comparison oracles passed")
 
 

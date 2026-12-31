@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [warehouse recovery drift](M20-DRIFT.md) for the matched driver comparison and mailbox diagnostic.
+
 See [ordinary workload results](M20-SERVICES.md) for sensor transforms, supervised calls and warehouse controls.
 
 See [pure decision measurements](M20-DECISIONS.md) for guarded matches, generated code and a route selector example.
