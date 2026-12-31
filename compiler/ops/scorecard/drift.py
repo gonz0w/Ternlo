@@ -69,6 +69,34 @@ def collect(data, target, deadline):
                      experiment=sys.modules[__name__])
 
 
+def contrast(samples, column):
+    require(len(samples) == 30, "expected 30 rounds")
+    first = median(row[column] for row in samples[:5])
+    require(first > 0, "empty early measurement")
+    return median(row[column] for row in samples[-5:]) / first
+
+
+def deltas(raw, guest, case, lang, column):
+    values = [contrast([s for s in r["samples"] if s[:2] == [lang, case]], column)
+              for r in raw["sessions"] if r["guest"] == guest]
+    require(len(values) == 5, "expected five sessions per guest")
+    return values
+
+
+def history():
+    old = score.read(score.DATA / "m20/baseline.json")
+    new = score.read(score.DATA / "m20/services.json")
+    score.sessions(old)
+    holdout.sessions(new)
+    print("VM case language baseline_time mixed_time reductions bytes VM_GCs")
+    for i in (1, 2, 3):
+        for case in REPLAY:
+            for lang in score.LANGS:
+                metrics = [deltas(old, i, case, lang, 2)]
+                metrics.extend(deltas(new, i, case, lang, c) for c in (2, 4, 5, 6))
+                print(i, case, lang, *(f"{median(v):.3f}" for v in metrics))
+
+
 def summarize(reports):
     groups = verify(reports)
     print("VM case language original mixed stream fresh mixed/original stream/mixed")
@@ -89,7 +117,11 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--guests", type=Path)
     modes.add_argument("--report", type=Path)
+    modes.add_argument("--history", action="store_true")
     args = parser.parse_args()
+    if args.history:
+        history()
+        return
     if args.report:
         summarize({a: score.read(args.report / (a + ".json")) for a in ARMS})
         return

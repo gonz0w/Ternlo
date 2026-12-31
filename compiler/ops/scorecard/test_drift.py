@@ -61,5 +61,25 @@ class Drift(unittest.TestCase):
             d.verify({"fresh": {"sessions": [fixture()]}})
 
 
+
+class History(unittest.TestCase):
+    def test_within_session_contrast(self):
+        samples = [[None, None, x] for x in [1,2,3,4,100] + [999]*20 + [2,4,6,8,200]]
+        self.assertEqual(d.contrast(samples, 2), 2)
+        with self.assertRaises(ValueError):
+            d.contrast(samples[:-1], 2)
+
+    def test_historical_observations(self):
+        old = d.score.read(d.score.DATA / "m20/baseline.json")
+        new = d.score.read(d.score.DATA / "m20/services.json")
+        for case in d.REPLAY:
+            for lang in d.score.LANGS:
+                for guest in (1,2,3):
+                    self.assertLess(max(d.deltas(old, guest, case, lang, 2)), 1.10)
+                    self.assertGreater(min(d.deltas(new, guest, case, lang, 2)), 2)
+                    self.assertLess(max(d.deltas(new, guest, case, lang, 4)), 1.01)
+                    self.assertGreater(min(d.deltas(new, guest, case, lang, 5)), 2.7)
+
+
 if __name__ == "__main__":
     unittest.main()
