@@ -114,6 +114,25 @@ def supervise(running, after, services, now):
             Path("/run/" + name + ".pid").write_text(str(p.pid))
 
 
+def reap(running, after, delay, now):
+    while True:
+        try:
+            pid, ret = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            break
+        if not pid:
+            break
+        for p, _ in running.values():
+            if pid == p.pid:
+                p.returncode = os.waitstatus_to_exitcode(ret)
+    # A maintenance preflight poll can consume the exit before waitpid.
+    for name, (p, born) in list(running.items()):
+        if p.returncode is not None:
+            del running[name]
+            delay[name] = 0.3 if now - born > 10 else min(8, delay.get(name, 0.2) * 2)
+            after[name] = now + delay[name]
+
+
 def cycle(control, running, after, services, now):
     if not control.held:
         supervise(running, after, services, now)
@@ -142,19 +161,7 @@ def main():
                 if log.exists() and log.stat().st_size > 128 * 1024 * 1024:
                     with log.open("r+b") as f:
                         f.truncate(0)
-        while True:
-            try:
-                pid, ret = os.waitpid(-1, os.WNOHANG)
-            except ChildProcessError:
-                break
-            if not pid:
-                break
-            for name, (p, born) in list(running.items()):
-                if pid == p.pid:
-                    p.returncode = os.waitstatus_to_exitcode(ret)
-                    del running[name]
-                    delay[name] = 0.3 if now - born > 10 else min(8, delay.get(name, 0.2) * 2)
-                    after[name] = now + delay[name]
+        reap(running, after, delay, now)
         maintenance.poll(server, control)
         cycle(control, running, after, services, now)
         time.sleep(0.15)

@@ -44,7 +44,7 @@ python3 ops/hosts/deploy.py 3
 
 Run `migrate` once. It waits for a synchronous standby and applies the SQL transaction on the elected writer. The deployment command changes the API replica count and restarts the API tier. It requires all three hosts, even when enabling only one API. It keeps the SQL tier running.
 
-For a cold stop use `python3 ops/hosts/vm.py shutdown`. This disables the APIs, checkpoints PostgreSQL, syncs the disks and cuts guest power. For a restart repeat the switch and three start commands, wait for database recovery and run `python3 ops/hosts/deploy.py 3`. Preserve the backing disk and all overlays. Recreating the image underneath an overlay breaks the guest.
+For planned shutdown and restart follow the [maintenance protocol](MAINTENANCE.md). Existing guests need a separate transition plan. Preserve the backing disk and all overlays. Recreating the image underneath an overlay breaks the guest.
 
 ## How failover works
 

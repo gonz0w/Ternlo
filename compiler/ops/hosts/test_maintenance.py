@@ -22,7 +22,7 @@ class Protocol(unittest.TestCase):
         self.assertFalse(m.Maintenance(self.guest).held)
 
     def test_barriers(self):
-        for verb, state in [("hold", "held"), ("drain", "drained"),
+        for verb, state in [("hold", "held"), ("drain", "drained"), ("router", "isolated"),
                             ("patroni", "detached"), ("database", "stopped"),
                             ("etcd", "ready")]:
             self.assertEqual(self.control.request(verb, 0), state)
@@ -33,15 +33,15 @@ class Protocol(unittest.TestCase):
         self.guest.poweroff.side_effect = OSError("remount failed")
         self.assertEqual(self.control.request("poweroff", 0), "failed-poweroff")
         self.assertEqual(self.guest.method_calls, [
-            call.hold(), call.drain(), call.patroni(), call.database(), call.etcd(), call.poweroff()
+            call.hold(), call.drain(), call.router(), call.patroni(), call.database(), call.etcd(), call.poweroff()
         ])
 
     def test_failure_latches_without_retry_or_escalation(self):
-        for step in ("drain", "patroni", "database", "etcd"):
+        for step in ("drain", "router", "patroni", "database", "etcd"):
             guest = Mock(spec=m.Guest)
             control = m.Maintenance(guest)
             getattr(guest, step).side_effect = TimeoutError()
-            for verb in ("hold", "drain", "patroni", "database", "etcd"):
+            for verb in ("hold", "drain", "router", "patroni", "database", "etcd"):
                 control.request(verb, 0)
             for verb in ("cancel", step, "poweroff"):
                 self.assertEqual(control.request(verb, 0), "rejected")
@@ -65,7 +65,7 @@ class Stages(unittest.TestCase):
         with patch.object(m, "run", return_value='{"pause":"true"}'):
             with self.assertRaises(RuntimeError):
                 self.guest.patroni()
-        self.children["patroni"][0].terminate.assert_not_called()
+        self.children["patroni"][0].send_signal.assert_not_called()
         self.children["etcd"][0].poll.return_value = 1
         with self.assertRaises(RuntimeError):
             self.guest.hold()
@@ -84,7 +84,7 @@ class Stages(unittest.TestCase):
         with patch.object(m, "drain_web", side_effect=TimeoutError()):
             with self.assertRaises(TimeoutError):
                 self.guest.drain()
-        self.children["router"][0].terminate.assert_not_called()
+        self.children["router"][0].send_signal.assert_not_called()
 
     def test_unexpected_death_blocks_etcd_stop(self):
         self.guest.hold()
@@ -111,6 +111,28 @@ class Stages(unittest.TestCase):
 
 
 class Loop(unittest.TestCase):
+    def test_failed_hold_reconciles_exit_consumed_by_poll(self):
+        import agent
+        children = {name: (Mock(returncode=None), 0) for name in
+                    ("patroni", "router", "discover", "etcd")}
+        for child, _ in children.values():
+            child.poll.return_value = None
+        dead = children["etcd"][0]
+
+        def exited():
+            dead.returncode = 1
+            return 1
+
+        dead.poll.side_effect = exited
+        control = m.Maintenance(m.Guest(children))
+        self.assertEqual(control.request("hold", 0), "unavailable")
+        self.assertFalse(control.held)
+        after = {}
+        with patch.object(m.os, "waitpid", return_value=(0, 0)):
+            agent.reap(children, after, {}, 20)
+        self.assertNotIn("etcd", children)
+        self.assertAlmostEqual(after["etcd"], 20.3)
+
     def test_hold_skips_launch_and_termination_and_cancel_restores_supervision(self):
         import agent
         processes = {}
@@ -197,6 +219,8 @@ class Integration(unittest.TestCase):
             g.hold()
             g.drain()
             self.assertEqual([a.args[0] for a in web.call_args_list], ["api", "read1", "read0"])
+            router.send_signal.assert_not_called()
+            g.router()
             router.send_signal.assert_called_once_with(m.signal.SIGUSR1)
             g.patroni()
             g.database()

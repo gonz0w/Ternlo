@@ -18,7 +18,8 @@ class Maintenance:
         ("running", "hold"): "held",
         ("held", "cancel"): "running",
         ("held", "drain"): "drained",
-        ("drained", "patroni"): "detached",
+        ("drained", "router"): "isolated",
+        ("isolated", "patroni"): "detached",
         ("detached", "database"): "stopped",
         ("stopped", "etcd"): "ready",
         ("ready", "poweroff"): "powering-off",
@@ -83,6 +84,9 @@ class Guest:
             if name in self.expected:
                 drain_web(name, self.require_live(name))
                 del self.running[name]
+
+    def router(self):
+        # Peers can use this proxy until their own web workers have drained.
         self.stop("router", signal.SIGUSR1)
 
     def patroni(self):
