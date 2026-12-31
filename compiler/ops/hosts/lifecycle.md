@@ -115,8 +115,10 @@ mix test --warnings-as-errors test/lifecycle_test.exs test/checked_handoff_test.
 The [owner](live_lifecycle.exs) runs one request at a time. Each checked
 runner gets a fresh local grant. A private tag binds the runner, action,
 operation and reply. The owner checks the store receipt and compiled
-return before releasing a candidate. A renewal also requires a current
-active version at decision time. Family revocation stays owner-only.
+return before releasing a candidate. The `:renewed` receipt records the
+commit even if the owner subsequently revokes the family. The separate
+decision returns `:verified` only for a timely active view matching the
+committed version. Revocation before that decision yields `:denied`. Family revocation stays owner-only.
 
 The provider keeps the bytes. The owner maps the current collected marker
 to a separate recipient reference and verifier job. Missing or retired

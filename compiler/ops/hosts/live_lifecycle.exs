@@ -109,7 +109,7 @@ defmodule Ternlo.LiveLifecycle do
       {s, nil} = request(s, :rotate, old, :denied)
       {s, nil} = request(s, :logout, old, :denied)
       ^rotated = L.view(s.store)
-      {s, nil} = request(s, :verify, current, :renewed)
+      {s, :verified} = request(s, :verify, current, :renewed)
       %{writes: 5, generation: ^second} = L.view(s.store)
       {s, nil} = request(s, :logout, current, :invalidated)
       {s, nil} = request(s, :verify, current, :denied)
@@ -124,7 +124,7 @@ defmodule Ternlo.LiveLifecycle do
       {s, nil} = request(s, :rotate, old, :pending, :revoke_pending)
       %{status: :empty, writes: 14, installations: 4} = L.view(s.store)
       {s, old} = request(s, :issue, nil, :pending)
-      {s, nil} = request(s, :verify, old, :renewed, :revoke_after)
+      {s, :denied} = request(s, :verify, old, :renewed, :revoke_after)
       %{status: :empty, writes: 18, installations: 5} = L.view(s.store)
       {s, fresh} = request(s, :issue, nil, :pending)
       {s, nil} = request(s, :logout, fresh, :invalidated, :lost_after)
@@ -239,10 +239,10 @@ defmodule Ternlo.LiveLifecycle do
 
     send(pid, {tag, id, receipt})
     await_result(pid, m, tag, id, receipt, limit)
-    {s, marker} = decide(s, pid, limit, id, receipt, candidate, {mode, version})
+    {s, result} = decide(s, pid, limit, id, receipt, candidate, {mode, version})
     send(pid, {tag, :done})
     stopped(pid, m, limit)
-    {drain(s, id), marker}
+    {drain(s, id), result}
   end
 
   defp step(s, pid, limit, event) do
@@ -268,15 +268,14 @@ defmodule Ternlo.LiveLifecycle do
     end
   end
 
-  defp decide(s, pid, limit, _, :renewed, _, {mode, version}) do
-    {view, s} = step(s, pid, limit, :view)
+  defp decide(s, pid, limit, id, :renewed, _, {_mode, version}) do
+    # The receipt survives revocation. Only a timely, current view grants access.
+    :renewed = L.outcome(s.store, id, :commit)
 
-    case mode do
-      :normal -> %{status: :active, version: ^version} = view
-      :revoke_after -> :empty = view.status
+    case step(s, pid, limit, :view) do
+      {%{status: :active, version: ^version}, next} -> {next, :verified}
+      {_, next} -> {next, :denied}
     end
-
-    {s, nil}
   end
 
   defp decide(s, _, _, _, :invalidated, _, _), do: {%{s | active: nil}, nil}
