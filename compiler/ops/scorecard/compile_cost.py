@@ -14,7 +14,7 @@ from score import require
 HERE = Path(__file__).resolve().parent
 BUILDS = {"base": "f5a1e5240a0393e6dfc7b362afd2c023c90e2c50",
           "single": "836f66b0689c607dbed59157b184cc309113d469"}
-LANGS = (*BUILDS, "elixir", "erlang")
+LANGS = ("base", "elixir", "single", "erlang")
 CASES = ("sensor", "route")
 
 

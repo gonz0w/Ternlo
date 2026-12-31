@@ -7,9 +7,16 @@ class Costs(unittest.TestCase):
     def test_order(self):
         rows = list(c.schedule())
         self.assertEqual(len(rows), 40)
+        total = 0
         for case in c.CASES:
             starts = [lang for i, task, lang in rows if task == case][::4]
             self.assertEqual(set(starts[:4]), set(c.LANGS))
+            orders = [[lang for n, task, lang in rows if task == case and n == i]
+                      for i in range(5)]
+            first = sum(row.index("base") < row.index("single") for row in orders)
+            self.assertIn(first, (2, 3))
+            total += first
+        self.assertEqual(total, 5)
         self.assertEqual(len(set(rows)), 40)
 
     def test_reject_corrupt_records(self):
