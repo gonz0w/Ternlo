@@ -158,6 +158,24 @@ defmodule Ternlo.CheckedHandoffTest do
     assert ProviderCheck.resolve_lifecycle(c.root) == c.pins["lock"]
   end
 
+  for backend <- [:immutable, :process] do
+    @tag store: backend, live_store: true
+    test "live checked lifecycle and loss boundaries on #{backend}", c do
+      live = Map.put(c, :vm, "live_lifecycle_vm.exs")
+      pins = Map.put(ProviderLoader.identity({:live_lifecycle, c.store}), "lock", c.pins["lock"])
+      mode = Atom.to_string(c.store)
+      assert launch(live, mode, pins) == "live_lifecycle_verified"
+      assert launch(live, mode <> "-provider_loss", pins) == "committed_undelivered"
+
+      if c.store == :process do
+        assert launch(live, "process-store_loss", pins) == "unknown"
+      end
+
+      assert launch(live, mode, c.pins) == "not_started"
+      assert launch(live, mode, Map.replace!(pins, "broker", "changed")) == "not_started"
+    end
+  end
+
   defp live(c) do
     pins = Map.put(ProviderLoader.identity(:live_handoff), "lock", c.pins["lock"])
     Map.merge(c, %{vm: "live_handoff_vm.exs", pins: pins})

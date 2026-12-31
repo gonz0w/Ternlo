@@ -21,6 +21,20 @@ defmodule Ternlo.ValueStore do
 
   def apply_event(s, _) when s.owner != self(), do: {:denied, s}
 
+  def apply_event(s, {:live, origin, until, runner, event}) do
+    now = System.monotonic_time(:millisecond)
+
+    case apply_event(s, {:time, now - origin}) do
+      {:ok, next} ->
+        if now < until and Process.alive?(runner),
+          do: apply_event(next, event),
+          else: {:denied, next}
+
+      failure ->
+        failure
+    end
+  end
+
   def apply_event(s, :view) do
     view =
       Map.take(s, [:domain, :version, :writes, :installations]) |> Map.put(:status, status(s))
@@ -185,6 +199,21 @@ defmodule Ternlo.ProcessStore do
   def handle_call(event, _, s) do
     {response, state} = execute(event, s)
     {:reply, response, state}
+  end
+
+  # Sample in the serialized handler, after any mailbox delay.
+  defp execute({:live, origin, until, runner, event}, s) do
+    now = System.monotonic_time(:millisecond)
+
+    case execute({:time, now - origin}, s) do
+      {:ok, next} ->
+        if now < until and Process.alive?(runner) and Process.alive?(s.driver),
+          do: execute(event, next),
+          else: {:denied, next}
+
+      failure ->
+        failure
+    end
   end
 
   defp execute(:view, s) do

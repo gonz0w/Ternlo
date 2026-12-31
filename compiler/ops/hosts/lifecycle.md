@@ -98,7 +98,48 @@ Logout writes once and later verification leaves the empty view unchanged.
 A second sequence checks that an owner revocation planned before rotation
 still applies after rotation and cannot affect a new family.
 
-The logical clock advances only at explicit trace steps. Receive timeouts
-bound waits in this fixture. Live OTP comparisons, deadlines during queued
-mutations, loss reconciliation and tagged cleanup remain unverified.
-Neither profile exposes a public session API.
+The model clock advances only at explicit trace steps. Receive timeouts
+bound waits in this fixture.
+
+## Live OTP lifecycle
+
+The [live child](live_lifecycle_vm.exs) uses the same exact four-action
+workspace with separate pins for the adapter, host, provider and selected
+backend. From `compiler/` run
+
+```sh
+mix format --check-formatted ops/hosts/{provider_check,provider_loader,lifecycle,live_lifecycle,live_lifecycle_vm}.exs test/{lifecycle,checked_handoff}_test.exs
+mix test --warnings-as-errors test/lifecycle_test.exs test/checked_handoff_test.exs --only live_store
+```
+
+The [owner](live_lifecycle.exs) runs one request at a time. Each checked
+runner gets a fresh local grant. A private tag binds the runner, action,
+operation and reply. The owner checks the store receipt and compiled
+return before releasing a candidate. A renewal also requires a current
+active version at decision time. Family revocation stays owner-only.
+
+The provider keeps the bytes. The owner maps the current collected marker
+to a separate recipient reference and verifier job. Missing or retired
+markers use an absent recipient reference. The provider compares before
+renewal, rotation or logout. Rotation stages new material only after that
+comparison. Neither rotation nor logout calls the renewal operation.
+The selected store owns the mutation version and generation. Each live
+step samples monotonic time inside the store handler and checks the
+original request deadline and caller liveness before dispatching the
+conditional operation. A suspended process store exercises queue delay.
+
+The success trace checks the original write counts, eight provider
+comparisons, two stages and nine tagged drains through logout and later
+denial. It then interrupts a committed replacement, revokes during
+delivery and after renewal, and reconciles a lost logout acknowledgement
+by operation and phase without retry. Separate disposable VMs lose the
+provider after staging or the process store after submission. The former
+abandons delivery. The latter reports an unknown outcome. A request has
+a two-second budget, a tagged drain has one second and an independent
+monitor bounds the sequence to ten seconds.
+
+These are fixed synthetic schedules. Preparation failure is injected after
+comparison. The expiration test uses a controlled clock origin at the
+store boundary. The experiment does not establish arbitrary concurrent
+interleavings, real transport delivery, persistent recovery or a public
+session API. The VM discards an incomplete run.

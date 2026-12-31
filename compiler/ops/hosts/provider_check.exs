@@ -50,6 +50,9 @@ defmodule Ternlo.ProviderCheck do
 
   def load_live_handoff(root, pins), do: load(root, pins, :live_handoff)
 
+  def load_live_lifecycle(root, pins, store) when store in [:immutable, :process],
+    do: load(root, pins, {:live_lifecycle, store})
+
   def load_lifecycle(root, pins, store) when store in [:immutable, :process],
     do: load(root, pins, {:lifecycle, store})
 
@@ -85,6 +88,7 @@ defmodule Ternlo.ProviderCheck do
 
   defp snapshot(root, :live_handoff), do: snapshot(root, :handoff)
 
+  defp snapshot(root, {:live_lifecycle, _}), do: snapshot(root, :lifecycle)
   defp snapshot(root, {:lifecycle, _}), do: snapshot(root, :lifecycle)
 
   defp snapshot(root, profile) do
