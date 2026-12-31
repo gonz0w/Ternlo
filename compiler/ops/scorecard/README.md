@@ -1,5 +1,7 @@
 # M20 performance scorecard
 
+See the [final comparison](../../M20-FINAL.md) for archived samples, results and offline verification.
+
 See [checked replay measurements](../../M20-REPLAY.md) for the untraced runtime, generated reducer loops and their comparison with the original implementation.
 
 Use [the M19 experiment](../../M19-RESULTS.md) to check the arithmetic. Run the following from `compiler/` with the [repository toolchain](../../../PROJECT.md#verification). The first three commands require only Python 3.11+ and local files.

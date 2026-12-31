@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See the [M20 scorecard](M20-FINAL.md) for Ternlo, Elixir and Erlang results, isolated recovery and build costs.
+
 See [warehouse recovery drift](M20-DRIFT.md) for the matched driver comparison and mailbox diagnostic.
 
 See [ordinary workload results](M20-SERVICES.md) for sensor transforms, supervised calls and warehouse controls.

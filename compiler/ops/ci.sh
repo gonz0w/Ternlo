@@ -20,6 +20,7 @@ python3 -B ops/scorecard/holdout.py
 python3 -B ops/scorecard/test_drift.py
 python3 -B ops/scorecard/drift.py
 python3 -B ops/scorecard/test_final.py
+python3 -B ops/scorecard/test_final_report.py
 python3 -B ops/scorecard/final.py
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
