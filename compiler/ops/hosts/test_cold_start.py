@@ -1,5 +1,6 @@
 """Disconnected cold-start policy, no machine or network access."""
 import unittest
+from unittest.mock import patch
 
 import cold_start as c
 
@@ -19,10 +20,11 @@ class Recovery(unittest.TestCase):
         for n, row in self.nodes.items():
             row.update(boot=f"new{n}", controller="running", patroni="stopped")
 
-    def call(self, n, action):
+    def call(self, n, action, expected=None):
         row = self.nodes[n]
         if action == "inspect":
             return row.copy()
+        self.assertEqual(row, expected)
         if action == "start":
             self.started.append(n)
             row.update(stopped=False, patroni="running")
@@ -60,8 +62,8 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.started, [])
 
     def test_lost_reply_or_changed_pause_stops_sequence(self):
-        def call(n, action):
-            result = self.call(n, action)
+        def call(n, action, expected=None):
+            result = self.call(n, action, expected)
             if action == "start":
                 self.nodes[3]["paused"] = False
             return result
@@ -72,8 +74,8 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.resumed, [])
 
     def test_lost_response_never_reissues_start(self):
-        def call(n, action):
-            result = self.call(n, action)
+        def call(n, action, expected=None):
+            result = self.call(n, action, expected)
             if action == "start":
                 raise TimeoutError()
             return result
@@ -84,15 +86,31 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.resumed, [])
 
     def test_resume_requires_confirmation(self):
-        def call(n, action):
-            return True if action == "resume" else self.call(n, action)
+        def call(n, action, expected=None):
+            return True if action == "resume" else self.call(n, action, expected)
 
         with self.assertRaises(c.Refused):
             c.recover(self.record, call, wait=0)
 
+    def test_guest_refuses_local_drift_before_mutation(self):
+        before = self.nodes[1]
+        for action, change in [("start", dict(standby=False)), ("resume", dict(paused=False))]:
+            with patch.object(c, "inspect", return_value=dict(before, **change)), \
+                    patch.object(c, "run") as run:
+                with self.assertRaises(c.Refused):
+                    c.guest(action, before)
+                run.assert_not_called()
+
+    def test_reject_changed_options_or_alternate_data(self):
+        with self.assertRaises(c.Refused):
+            c.options(b"postgres -D /data/pg", "0" * 64)
+        other = b"postgres -D /another"
+        with self.assertRaises(c.Refused):
+            c.options(other, c.hashlib.sha256(other).hexdigest())
+
     def test_timeout_never_resumes(self):
-        def call(n, action):
-            result = self.call(n, action)
+        def call(n, action, expected=None):
+            result = self.call(n, action, expected)
             if action == "inspect":
                 result["streaming"] = False
             return result

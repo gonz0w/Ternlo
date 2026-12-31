@@ -86,9 +86,9 @@ def recover(record, call, wait=45):
         if target == "confirm":
             return
         if target == "resume":
-            require(call(writer, "resume") is True)
+            require(call(writer, "resume", rows[writer - 1]) is True)
         else:
-            require(call(target, "start") is True)
+            require(call(target, "start", rows[target - 1]) is True)
             started.add(target)
 
 
@@ -125,6 +125,7 @@ def inspect():
     system = state["Database system identifier"].strip()
     require(system == dcs("initialize") and config.get("synchronous_mode_strict") is True
             and config.get("synchronous_mode") is True)
+    require(not (DATA / "recovery.signal").exists())
     stopped = not (DATA / "postmaster.pid").exists()
     standby = (DATA / "standby.signal").exists()
     streaming = False
@@ -155,18 +156,32 @@ def inspect():
                 controller=controller, patroni=member.get("state"), streaming=streaming)
 
 
-def guest(action):
+def options(raw, digest):
+    require(hashlib.sha256(raw).hexdigest() == digest)
+    args = shlex.split(raw.decode())
+    require(args and Path(args[0]).name == "postgres")
+    args = args[1:]
+    if args[:2] == ["-D", str(DATA)]:
+        args = args[2:]
+    require(all(not arg.startswith(("-D", "--data-directory", "--data_directory"))
+                for arg in args))
+    require(run(*PG, "postgres", "-D", DATA, *args, "-C", "data_directory") == str(DATA))
+    return shlex.join(args)
+
+
+def guest(action, expected=None):
     if action == "inspect":
         return inspect()
+    require(expected is not None and inspect() == expected)
     if action == "start":
         # Reuse Patroni's command-line settings (including replication limits).
         # Use start only. Never stop an unexpected running postmaster.
-        opts = shlex.split((DATA / "postmaster.opts").read_text())
-        require(Path(opts[0]).name == "postgres" and not (DATA / "postmaster.pid").exists())
-        if opts[1:3] == ["-D", str(DATA)]:
-            del opts[1:3]
+        opts = options((DATA / "postmaster.opts").read_bytes(), expected["options"])
+        require(not (DATA / "postmaster.pid").exists() and
+                not (DATA / "recovery.signal").exists() and
+                (DATA / "standby.signal").exists() is expected["standby"])
         run(*PG, "pg_ctl", "-D", DATA, "-l", "/data/cold-start.log",
-            "-o", shlex.join(opts[1:]), "-w", "-t", "45", "start")
+            "-o", opts, "-w", "-t", "45", "start")
     elif action == "resume":
         run("patronictl", "-c", "/seed/pg/patroni.json", "resume", "ternlo", "--wait")
     else:
@@ -174,17 +189,18 @@ def guest(action):
     return True
 
 
-def remote(n, action):
+def remote(n, action, expected=None):
     from vm import ssh
     require(n in NODES and action in ("inspect", "start", "resume"))
     cmd = "export PATH=/usr/lib/postgresql/17/bin:$PATH; python3 -B - guest " + action
+    cmd += " " + shlex.quote(json.dumps(expected))
     return json.loads(ssh(n, cmd, Path(__file__).read_bytes(), timeout=65))
 
 
 if __name__ == "__main__":
     import sys
     if sys.argv[1:2] == ["guest"] and not sys.stdin.isatty() and __file__ == "<stdin>":
-        print(json.dumps(guest(sys.argv[2])))
+        print(json.dumps(guest(sys.argv[2], json.loads(sys.argv[3]))))
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         sub = parser.add_subparsers(required=True, dest="action")
