@@ -20,11 +20,13 @@ from deploy import healthy
 from warehouse_check import BENCH, SQL, admit, bundle, command, expired, local
 
 
-def build(tmp):
+def build(tmp, *, holdout=False):
     source = tmp / "src"
     out = tmp / "beam"
     shutil.copytree(SQL.parent, source)
     shutil.copy(HERE / "counter.ternlo", source)
+    if holdout:
+        shutil.copy(HERE / "sensor.ternlo", source)
     for args in (["build", "--out", out, source], ["verify", source, out]):
         subprocess.run(["bin/ternlo", *args], cwd=BASE, check=True, timeout=45)
     subprocess.run(["erlc", "-Werror", "-o", out, BENCH / "recovery_bench.erl",
@@ -32,6 +34,13 @@ def build(tmp):
                     HERE / "score_driver.erl"], check=True, timeout=20)
     subprocess.run(["elixirc", "--warnings-as-errors", "-pa", out, "-o", out,
                     BENCH / "warehouse_elixir.ex", HERE / "boundary.ex"], check=True, timeout=20)
+    if holdout:
+        subprocess.run(["erlc", "-Werror", "-o", out, HERE / "sensor.erl",
+                        HERE / "sensor_service.erl", HERE / "holdout_inputs.erl",
+                        HERE / "holdout_driver.erl"], check=True, timeout=20)
+        subprocess.run(["elixirc", "--warnings-as-errors", "-o", out,
+                        HERE / "sensor.ex"], check=True, timeout=20)
+        local(out, 1, "ok=holdout_driver:run(1,0,check)", False)
     local(out, 1, "ok=score_driver:run(1,0,check)", False)
     return out
 
@@ -51,7 +60,7 @@ def collect(data, target, deadline):
     compare({"single": data}, target, deadline)
 
 
-def compare(builds, target, deadline):
+def compare(builds, target, deadline, *, suite=score):
     score.require(bool(builds), "empty campaign")
     directory = "/dev/shm/ternlo-score-" + secrets.token_hex(12)
     reports = {name: {"sessions": []} for name in builds}
@@ -62,7 +71,8 @@ def compare(builds, target, deadline):
         try:
             for run, guest, data, name in schedule(builds):
                 admit(deadline)
-                args = command(f"score_driver:run({guest},{run},measure)")
+                driver = "score_driver" if suite is score else "holdout_driver"
+                args = command(f"{driver}:run({guest},{run},measure)")
                 cmd = f"""set -eu
 umask 077
 mkdir {directory}
@@ -75,7 +85,7 @@ timeout -k 2 30 runuser -u service -- {shlex.join(args)}
 """
                 report = json.loads(ssh(guest, cmd, data, timeout=38))
                 score.require(report["guest"] == guest and report["run"] == run, "identity")
-                score.summarize(report, guest, run, score.WIDTHS)
+                suite.summarize(report, guest, run, suite.WIDTHS)
                 if version is None:
                     version = report["erts"]
                 score.require(report["erts"] == version, "mixed ERTS")
@@ -93,7 +103,7 @@ timeout -k 2 30 runuser -u service -- {shlex.join(args)}
             if failures:
                 raise RuntimeError("postflight failed " + ", ".join(failures))
         for data in reports.values():
-            score.sessions(data)
+            suite.sessions(data)
         raw = reports["single"] if list(reports) == ["single"] else reports
         json.dump(raw, fp, separators=(",", ":"))
         fp.write("\n")

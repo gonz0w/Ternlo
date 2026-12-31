@@ -76,7 +76,7 @@ def history(raw):
     return result
 
 
-def sessions(raw):
+def sessions(raw, widths=WIDTHS):
     reports = raw["sessions"]
     require(len(reports) == 15, "incomplete campaign")
     version = reports[0]["erts"]
@@ -89,7 +89,7 @@ def sessions(raw):
         guest = (i + run) % 3 + 1
         require(type(report["guest"]) is int and type(report["run"]) is int
                 and (report["guest"], report["run"]) == (guest, run), "session order")
-        for key, pair in summarize(report, guest, run, WIDTHS).items():
+        for key, pair in summarize(report, guest, run, widths).items():
             groups[key].append(pair)
     return dict(groups)
 
