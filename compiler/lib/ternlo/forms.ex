@@ -47,9 +47,56 @@ defmodule Ternlo.Forms do
       {:attribute, 1, :module, symbol(ir.name)},
       {:attribute, 1, :compile, :no_auto_import},
       {:attribute, 1, :export, exports ++ extra}
-      | adapters ++ Enum.flat_map(ir.functions, &functions/1)
+      | inline_attributes(ir.functions) ++ adapters ++ Enum.flat_map(ir.functions, &functions/1)
     ]
   end
+
+  # Delegate argument evaluation and variable hygiene to OTP. Limit expansion
+  # to leaf predicates and leave instrumented modules alone.
+  defp inline_attributes(functions) do
+    candidates =
+      for %{
+            public: false,
+            callback: false,
+            pure: true,
+            result: "Bool",
+            test: false,
+            params: params,
+            body: body,
+            name: name
+          } <- functions,
+          length(params) <= 4,
+          small_predicate?(body, 4),
+          do: {symbol(name), length(params)}
+
+    if candidates == [] or Enum.any?(functions, &Map.has_key?(&1, :breakpoint)),
+      do: [],
+      else: [{:attribute, 1, :compile, {:inline, candidates}}]
+  end
+
+  # Lowering introduces temporaries even for a single arithmetic comparison.
+  defp small_predicate?(
+         %{
+           op: :block,
+           args: [%{op: :bind, args: {%{op: :local, args: %{name: nil}}, value}}, result]
+         },
+         depth
+       )
+       when depth > 0 do
+    small_predicate?(value, depth - 1) and small_predicate?(result, depth - 1)
+  end
+
+  defp small_predicate?(%{op: :block, args: [expr]}, depth), do: small_predicate?(expr, depth)
+
+  defp small_predicate?(%{op: :operator, args: {op, left, right}}, depth)
+       when depth > 0 and op in ["&&", "||", "==", "!=", ">=", "<=", "<", ">", "+", "-"] do
+    small_predicate?(left, depth - 1) and small_predicate?(right, depth - 1)
+  end
+
+  defp small_predicate?(%{op: op, type: t}, _)
+       when op in [:literal, :local] and t in ["Int", "Bool"], do: true
+
+  defp small_predicate?(_, _), do: false
 
   defp callbacks(l, name, every) do
     prefix = "$" <> name <> "$"
