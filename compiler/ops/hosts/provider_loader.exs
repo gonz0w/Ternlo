@@ -54,7 +54,8 @@ defmodule Ternlo.ProviderLoader do
           "profile" => "ternlo-lifecycle-otp-#{store}-1",
           "bootstrap" =>
             host_files(~w(provider_loader.exs provider_check.exs live_lifecycle_vm.exs)),
-          "broker" => host_files(~w(live_lifecycle.exs lifecycle.exs otp_provider.exs))
+          "broker" =>
+            host_files(~w(live_lifecycle.exs lifecycle.exs offline_receipt.exs otp_provider.exs))
         })
 
       {:lifecycle, store} when store in [:immutable, :process] ->
@@ -64,7 +65,7 @@ defmodule Ternlo.ProviderLoader do
             host_files(
               ~w(provider_loader.exs provider_check.exs lifecycle_vm.exs checked_lifecycle.exs)
             ),
-          "model" => host_files(~w(lifecycle.exs))
+          "model" => host_files(~w(lifecycle.exs offline_receipt.exs))
         })
 
       :live_handoff ->

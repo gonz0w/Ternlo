@@ -145,3 +145,51 @@ comparison. The expiration test uses a controlled clock origin at the
 store boundary. The experiment does not establish arbitrary concurrent
 interleavings, real transport delivery, persistent recovery or a public
 session API. The VM discards an incomplete run.
+
+## Offline receipt and one-use authorization model
+
+[Issue #85](https://github.com/gonz0w/Ternlo/issues/85) exercises the
+[host-to-package proposal](https://github.com/gonz0w/Ternlo/issues/3#issuecomment-8255083733).
+From `compiler/` run
+
+```sh
+mix format --check-formatted ops/hosts/{lifecycle,offline_receipt,provider_loader}.exs test/offline_receipt_test.exs
+mix test --warnings-as-errors test/offline_receipt_test.exs test/lifecycle_test.exs test/checked_handoff_test.exs
+```
+
+A trusted driver issues, installs and collects a fictional session before
+binding one principal, audience, record, scope and recipient. Binding
+selects the offline model for the rest of this store incarnation. The
+driver uses only `{:authorization, event}` thereafter. The existing
+loader pins include the [policy module](offline_receipt.exs) because the
+store file loads it. The profiles grant no new package permissions.
+
+Each store runs the shared policy inside its own transition. The value
+driver must thread the latest immutable state through every operation.
+The process driver queues calls to the store and only its owner can send
+commands. Both retain their original session mutation rules. The store
+supplies its internal transition function. Events cannot supply a callback.
+
+| Event | Required outcome |
+| --- | --- |
+| Grant | Bind fresh caller and runner markers to a renewal plan, presentation, private drain tag and original two-second deadline. |
+| Renew | Match the binding and conditionally renew. Record incarnation, family, generation, resulting version, binding, operation, phase and observation time before returning. |
+| Checked return and drain | Observe exact success, then a matching successful drain within one second and the original budget. Require a current receipt before marking the operation ready. |
+| Consume | Recheck binding, active generation, version and time. Terminate the operation, increment the record's synthetic counter and record the effect together. A second use is denied. |
+| Denial, cancellation or caller loss | End the attempt. A renewal receipt can survive without any counter increment. |
+| Lost response | Fence the operation and quarantine the domain. Only an exact incarnation, operation and phase lookup can recover a recorded outcome. Missing history or failed lookup closes the domain. Recovery never enables use or repeats a mutation. |
+
+Controlled time continues during quarantine. Caller loss and cancellation
+still fence outstanding work. The owner can inspect counts to assert the
+trace, but those observations do not authorize an effect. Expiry cleanup
+and session writes are counted separately from effects. The existing
+32-plan and 10-second logical limits bound the experiment.
+
+The [tests](../../test/offline_receipt_test.exs) interpose renewal B
+before the first receipt read for A. They also exercise both orders of
+cancellation and use, and queue two process requests before reading
+either reply. This proves the modeled serial orders. The model assumes
+trusted identity inputs, loss notifications and checked-result events.
+It uses no live provider, external write, durable clock or package admission
+change. Arbitrary scheduling, copied immutable histories and external
+transaction atomicity are outside its guarantees.
