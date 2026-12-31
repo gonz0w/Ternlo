@@ -52,9 +52,9 @@ defmodule Ternlo.Forms do
   end
 
   # Delegate argument evaluation and variable hygiene to OTP. Limit expansion
-  # to leaf predicates and leave instrumented modules alone.
+  # to leaf predicates and small generated reducers outside debugging.
   defp inline_attributes(functions) do
-    candidates =
+    predicates =
       for %{
             public: false,
             callback: false,
@@ -68,6 +68,18 @@ defmodule Ternlo.Forms do
           length(params) <= 4,
           small_predicate?(body, 4),
           do: {symbol(name), length(params)}
+
+    # Only direct calls in replay are candidates. OTP keeps the exported
+    # callback used by tracing and live actors. Bound duplication by the
+    # serialized size of the emitted body, including literals.
+    reducers =
+      for %{name: "$" <> _ = name, callback: true, pure: true, params: [_, _], body: body} <-
+            functions,
+          String.ends_with?(name, "$apply"),
+          :erlang.external_size(emit(body)) <= 4096,
+          do: {symbol(name), 2}
+
+    candidates = predicates ++ reducers
 
     if candidates == [] or Enum.any?(functions, &Map.has_key?(&1, :breakpoint)),
       do: [],
