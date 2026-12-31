@@ -69,7 +69,7 @@ defmodule Ternlo.PersistentTest do
     """)
   end
 
-  test "the generated replay loop calls the local reducer directly and stays private" do
+  test "small reducers inline in private replay but keep their public callbacks" do
     assert {:ok, artifact} = Ternlo.compile(@counter)
 
     run_vm([artifact], [], """
@@ -77,10 +77,32 @@ defmodule Ternlo.PersistentTest do
     {beam_file,M,Exports,_,_,Functions}=beam_disasm:file(code:which(M)),
     false=lists:keymember('$Counter$replay',1,Exports),
     [{function,_,4,_,Code}]=[F || F={function,'$Counter$replay',4,_,_}<-Functions],
-    true=lists:member({call,2,{M,'$Counter$apply',2}},Code),
+    true=lists:keymember('$Counter$apply',1,Exports),
+    7=M:'$Counter$apply'(3,4),
+    none=M:counter_recover(none,[{2,bad}],2),
+    {'EXIT',{badarith,_}}=(catch M:counter_recover(none,[{1,bad}],1)),
+    false=lists:member({call,2,{M,'$Counter$apply',2}},Code),
     []=[I || I<-Code, is_tuple(I), lists:member(element(1,I),[call_fun,call_fun2])],
     halt(0).
     """)
+  end
+
+  test "large and instrumented reducers retain the callback path" do
+    {:ok, ir} = Ternlo.lower(@counter)
+
+    hints = fn module ->
+      for {:attribute, _, :compile, {:inline, names}} <- Ternlo.Forms.module(module), do: names
+    end
+
+    assert hints.(ir) == [[{{:ternlo_symbol, "$Counter$apply"}, 2}]]
+    debug = Enum.map(ir.functions, &Map.put(&1, :breakpoint, true))
+    assert hints.(%{ir | functions: debug}) == []
+
+    large =
+      String.replace(@counter, "total + amount", "total" <> String.duplicate(" + amount", 100))
+
+    {:ok, big} = Ternlo.lower(large)
+    assert hints.(big) == []
   end
 
   test "native declaration generates checked pure adapters" do
