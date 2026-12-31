@@ -3,8 +3,8 @@
 ## Where Ternlo stands
 
 **Ternlo improved on its own baseline. The faster-reference target remains
-open.** Across three guests, standalone decision medians fell 7.7–9.6%,
-cold replay 20.0–23.3% and snapshot recovery 13.7–15.8% from #51. None
+open.** Across three guests, standalone decision medians fell 7.68–9.57%,
+cold replay 19.95–23.30% and snapshot recovery 13.65–15.75% from #51. None
 of the 24 paired baseline rows crossed the 5% median or p95 investigation
 threshold. The [previous guest 2 snapshot flag](M20-DRIFT.md) did not
 recur. Its p95 was 24.17 ns here, down from 30.03 in #83 and 27.61 at
