@@ -72,7 +72,7 @@ balances from the real M19 event history and the checkpoint tail. The
 [baseline](M20-BASELINE.md) investigation threshold is a rise above 5%
 in either Ternlo statistic. All six controls exceeded it. Median time was
 4.92–5.07 times baseline for cold replay and 3.89–4.00 times for snapshots.
-The Elixir and Erlang references also rose by 6.53–7.12 times for cold
+The Elixir and Erlang references also rose by 6.53–7.11 times for cold
 replay and 4.87–5.04 times for snapshots. The shared shift makes attribution
 uncertain. The mixed driver changes heap history, instrumentation and work
 between batches. [Investigation #83](https://github.com/gonz0w/Ternlo/issues/83)
