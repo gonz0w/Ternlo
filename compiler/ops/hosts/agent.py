@@ -5,9 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-i = int(Path("id").read_text())
-ip = f"10.14.0.{i}"
-peers = ",".join(f"h{n}=https://10.14.0.{n}:2380" for n in (1, 2, 3))
+import maintenance
 
 
 def command(name):
@@ -77,35 +75,7 @@ def command(name):
     ]
 
 
-running = {}
-after = {}
-delay = {}
-last_trim = 0
-services = ["etcd", "patroni", "router", "discover", "api"]
-if Path("edge.bundle").exists():
-    services.extend(["read0", "read1", "capacity"])
-while True:
-    now = time.monotonic()
-    if now - last_trim > 60:
-        last_trim = now
-        for name in running:
-            log = Path("/var/log") / (name + ".log")
-            if log.exists() and log.stat().st_size > 128 * 1024 * 1024:
-                with log.open("r+b") as f:
-                    f.truncate(0)
-    while True:
-        try:
-            pid, ret = os.waitpid(-1, os.WNOHANG)
-        except ChildProcessError:
-            break
-        if not pid:
-            break
-        for name, (p, born) in list(running.items()):
-            if pid == p.pid:
-                p.returncode = os.waitstatus_to_exitcode(ret)
-                del running[name]
-                delay[name] = 0.3 if now - born > 10 else min(8, delay.get(name, 0.2) * 2)
-                after[name] = now + delay[name]
+def supervise(running, after, services, now):
     for name in services:
         if name == "read1" and not Path("/run/extra-reader").exists():
             if name in running:
@@ -142,4 +112,60 @@ while True:
                 )
             running[name] = (p, now)
             Path("/run/" + name + ".pid").write_text(str(p.pid))
-    time.sleep(0.15)
+
+
+def reap(running, after, delay, now):
+    while True:
+        try:
+            pid, ret = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            break
+        if not pid:
+            break
+        for p, _ in running.values():
+            if pid == p.pid:
+                p.returncode = os.waitstatus_to_exitcode(ret)
+    # A maintenance preflight poll can consume the exit before waitpid.
+    for name, (p, born) in list(running.items()):
+        if p.returncode is not None:
+            del running[name]
+            delay[name] = 0.3 if now - born > 10 else min(8, delay.get(name, 0.2) * 2)
+            after[name] = now + delay[name]
+
+
+def cycle(control, running, after, services, now):
+    if not control.held:
+        supervise(running, after, services, now)
+
+
+def main():
+    global i, ip, peers
+    i = int(Path("id").read_text())
+    ip = f"10.14.0.{i}"
+    peers = ",".join(f"h{n}=https://10.14.0.{n}:2380" for n in (1, 2, 3))
+    running = {}
+    after = {}
+    delay = {}
+    last_trim = 0
+    services = ["etcd", "patroni", "router", "discover", "api"]
+    if Path("edge.bundle").exists():
+        services.extend(["read0", "read1", "capacity"])
+    server = maintenance.listener()
+    control = maintenance.Maintenance(maintenance.Guest(running))
+    while True:
+        now = time.monotonic()
+        if now - last_trim > 60:
+            last_trim = now
+            for name in running:
+                log = Path("/var/log") / (name + ".log")
+                if log.exists() and log.stat().st_size > 128 * 1024 * 1024:
+                    with log.open("r+b") as f:
+                        f.truncate(0)
+        reap(running, after, delay, now)
+        maintenance.poll(server, control)
+        cycle(control, running, after, services, now)
+        time.sleep(0.15)
+
+
+if __name__ == "__main__":
+    main()
