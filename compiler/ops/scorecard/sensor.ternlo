@@ -1,0 +1,12 @@
+module bench.sensor
+
+pub pure fn alerts(rows: List<(Int, Int)>) -> List<(Int, Int)> {
+    [for (seq, t) in rows if t >= 300 => (seq, t - 300)]
+}
+
+pub pure fn decode(packet: Bytes) -> Option<(Int, Int)> {
+    match packet {
+        <<1:u8, seq:u32be, temp:i16be>> => Some((seq, temp)),
+        _ => None,
+    }
+}

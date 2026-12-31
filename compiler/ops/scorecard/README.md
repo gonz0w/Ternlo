@@ -54,3 +54,57 @@ Each session visits all guests serially, cycling the first guest from 1 through 
 Run `python3 -B ops/scorecard/campaign.py --profile _build/unused-profile.json` locally. In a separate untimed VM the driver records process reductions and VM-wide collection counts around one batch after forced GC. It then traces one outer call with `call_memory` for allocated heap words including untraced callees. Divide by operations for per-operation figures. Collection counts include other VM work and heap history. Reductions include instrumentation overhead and are scheduler accounting units, not CPU cycles.
 
 For call inspection build the [warehouse](../../../examples/durable/README.md) and use OTP’s `beam_disasm:file/1` on the generated stock, workflow and persistent runtime modules. Look for indirect calls, cross-module dispatch and work in the tracing-disabled path. Validate any proposed change on the original workload, the boundary control and the second reducer separately.
+
+## Ordinary workloads for issue 54
+
+[Sensor inputs](holdout_inputs.erl) and expected outputs were fixed in
+[25694a3](https://github.com/gonz0w/Ternlo/commit/25694a3) before implementation.
+Build the same warehouse and the standalone [Ternlo](sensor.ternlo),
+[Elixir](sensor.ex) and [Erlang](sensor.erl) functions. All three accept the
+same values with no grants, storage or network access.
+
+From `compiler/`, check the report validator and run all BEAM oracles without
+collecting timings. CI runs both. Reproduce a saved campaign with the third
+command.
+
+```sh
+python3 -B ops/scorecard/test_holdout.py
+python3 -B ops/scorecard/holdout.py
+python3 -B ops/scorecard/holdout.py --report measurements/m20/services.json
+```
+
+Only with separate timing and pinned guest approval under the admission and
+cleanup rules above, run `python3 -B ops/scorecard/holdout.py --guests _build/unused-services.json`.
+The [driver](holdout_driver.erl) uses the same five-session rotation,
+three warmups, 30 measured rounds, one scheduler and #51 verdicts.
+
+| Case | One operation | Operations per batch |
+| --- | --- | ---: |
+| alerts | Filter 128 sensor readings at 300 tenths and return 64 ordered sequence/excess pairs | 256 |
+| decode | Decode a seven-byte sensor packet or return None. Four valid packets including signed limits, four invalid including wrong version and length | 16,384 |
+| rpc1, rpc8, rpc32 | One synchronous decode on a shared [OTP service](sensor_service.erl), at 1, 8 or 32 concurrent callers | 256 |
+| cold, snapshot | Original M19 stock recovery from 602 events or two after checkpoint 600, with the same result and gap checks | 128 and 16,384 |
+
+The service uses one supervised decoder per language. Each closed-loop client
+has one outstanding request and cycles through all eight frames. Release the
+ready clients together and measure through the final client's completion.
+Exclude tree creation, client setup and percentile sorting. Include message
+passing, scheduling, clock reads and result checks. A failed call, wrong
+reply or lost worker aborts the run. This isolates the kernel inside the same
+OTP path. It cannot rank native actor frameworks, storage or HTTP servers.
+
+Each row stores language, case, elapsed ns, count, reductions, final process
+bytes and VM collection delta. The measured process is the decoder worker
+for RPC and the benchmark caller otherwise. Force GC on it before each
+batch. Final bytes depend on heap history and do not measure allocations
+or peak usage. VM collections include client and driver activity.
+RPC rows append nearest-rank p50, p95 and p99 of 256 individual call times
+and p95 from call start to handler entry, all in ns. Dispatch includes
+mailbox wait, message transfer and scheduler delay. Percentiles summarize
+batches and cannot be subtracted to infer execution time.
+
+Report median batch values within each session and medians of those five
+values per guest. Throughput is the reciprocal of median time per operation.
+The ratio uses the faster reference per session. Compare queueing and
+throughput as callers increase. A plateau under this finite closed-loop load
+does not establish an open-loop capacity limit.
