@@ -1,4 +1,7 @@
 import unittest
+import io
+from contextlib import redirect_stdout
+import score
 
 import holdout as h
 
@@ -35,6 +38,24 @@ class Contract(unittest.TestCase):
             row[7:] = tail
             with self.assertRaises(ValueError):
                 h.summarize(report, 1, 0, h.WIDTHS)
+
+    def test_published_evidence(self):
+        raw = score.read(score.DATA / "m20/services.json")
+        baseline = score.read(score.DATA / "m20/baseline.json")
+        self.assertEqual(raw["sessions"][0]["erts"], baseline["sessions"][0]["erts"])
+        groups = h.sessions(raw)
+        self.assertEqual(len(groups), 63)
+        report = (score.DATA.parent / "M20-SERVICES.md").read_text()
+        for cases, reference in [(list(h.WIDTHS)[:5], None),
+                                 (["cold", "snapshot"], score.sessions(baseline))]:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                score.table(groups, cases, reference)
+            self.assertIn(out.getvalue(), report)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            h.table(raw)
+        self.assertIn(out.getvalue(), report)
 
     def test_incomplete(self):
         report = fixture()

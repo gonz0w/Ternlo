@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [ordinary workload results](M20-SERVICES.md) for sensor transforms, supervised calls and warehouse controls.
+
 See [pure decision measurements](M20-DECISIONS.md) for guarded matches, generated code and a route selector example.
 
 See [checked replay measurements](M20-REPLAY.md) for the untraced runtime, generated reducer loops and their comparison with the original implementation.
