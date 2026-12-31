@@ -60,7 +60,7 @@ def collect(data, target, deadline):
     compare({"single": data}, target, deadline)
 
 
-def compare(builds, target, deadline, *, suite=score):
+def compare(builds, target, deadline, *, suite=score, experiment=None):
     score.require(bool(builds), "empty campaign")
     directory = "/dev/shm/ternlo-score-" + secrets.token_hex(12)
     reports = {name: {"sessions": []} for name in builds}
@@ -72,7 +72,9 @@ def compare(builds, target, deadline, *, suite=score):
             for run, guest, data, name in schedule(builds):
                 admit(deadline)
                 driver = "score_driver" if suite is score else "holdout_driver"
-                args = command(f"{driver}:run({guest},{run},measure)")
+                expr = (experiment.expression(name, guest, run) if experiment
+                        else f"{driver}:run({guest},{run},measure)")
+                args = command(expr)
                 cmd = f"""set -eu
 umask 077
 mkdir {directory}
@@ -84,8 +86,11 @@ export ERL_CRASH_DUMP=/dev/null
 timeout -k 2 30 runuser -u service -- {shlex.join(args)}
 """
                 report = json.loads(ssh(guest, cmd, data, timeout=38))
-                score.require(report["guest"] == guest and report["run"] == run, "identity")
-                suite.summarize(report, guest, run, suite.WIDTHS)
+                if experiment:
+                    report = experiment.unpack(name, report, guest, run)
+                else:
+                    score.require(report["guest"] == guest and report["run"] == run, "identity")
+                    suite.summarize(report, guest, run, suite.WIDTHS)
                 if version is None:
                     version = report["erts"]
                 score.require(report["erts"] == version, "mixed ERTS")
@@ -102,8 +107,11 @@ timeout -k 2 30 runuser -u service -- {shlex.join(args)}
                     failures.append(f"health {i}")
             if failures:
                 raise RuntimeError("postflight failed " + ", ".join(failures))
-        for data in reports.values():
-            suite.sessions(data)
+        if experiment:
+            experiment.verify(reports)
+        else:
+            for data in reports.values():
+                suite.sessions(data)
         raw = reports["single"] if list(reports) == ["single"] else reports
         json.dump(raw, fp, separators=(",", ":"))
         fp.write("\n")

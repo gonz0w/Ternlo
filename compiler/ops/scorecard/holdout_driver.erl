@@ -1,5 +1,6 @@
 -module(holdout_driver).
 -export([run/3]).
+-export([cases/0, work/0, check/3, round/2, sample/3]).
 
 cases() ->
     Modules=['bench.sensor','Elixir.Sensor',sensor],

@@ -17,6 +17,8 @@ python3 -B ops/scorecard/test_campaign.py
 python3 -B ops/scorecard/campaign.py
 python3 -B ops/scorecard/test_holdout.py
 python3 -B ops/scorecard/holdout.py
+python3 -B ops/scorecard/test_drift.py
+python3 -B ops/scorecard/drift.py
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
   mix test --warnings-as-errors --include mailbox_pg --include linux_worker

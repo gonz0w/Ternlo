@@ -108,3 +108,50 @@ values per guest. Throughput is the reciprocal of median time per operation.
 The ratio uses the faster reference per session. Compare queueing and
 throughput as callers increase. A plateau under this finite closed-loop load
 does not establish an open-loop capacity limit.
+
+## Warehouse slowdown investigation
+
+[The investigation](../../M20-DRIFT.md) compares the original workload
+order with the mixed sensor suite. Run from `compiler/`. These commands
+check the archived evidence, rejection paths and untimed BEAM oracles.
+
+```sh
+python3 -B ops/scorecard/drift.py --history
+python3 -B ops/scorecard/test_drift.py
+python3 -B ops/scorecard/drift.py
+```
+
+Only under separate owner approval for timing and pinned guest access,
+use `python3 -B ops/scorecard/drift.py --guests _build/unused-drift.json`
+with the same exclusive window, host admission and teardown rules as #51.
+The target must be new. Preserve logs, including the bundle digest. Never
+retry an incomplete run without a new decision. Each of the 15 turns uses
+the same bundle for four successive single-scheduler VM starts. Rotate the
+first arm by guest visit index plus twice the session index, modulo four.
+Rotate the language order independently as in #51. No observations from
+warmup enter the report.
+
+| Arm | Work in the measuring process |
+| --- | --- |
+| original | Run the original scorecard, retaining all rounds. |
+| mixed | Run the entire #54 suite, retaining all rounds. |
+| stream | Use the same mixed cases, checks, warmup, round function and batch counters. Send each completed round to a linked collector and retrieve all results after the final batch. |
+| fresh | Run only the two recovery cases. Use a new process per batch and copy just the selected closure and language tag before forced GC and timing. |
+
+The [driver](drift_driver.erl) records the runtime clock source, resolution,
+time warp mode, emulator and scheduler settings. The controller checks for
+one online scheduler, consistent OTP and ERTS versions, consistent setup
+across arms, correct result shape and the complete schedule. The original
+driver retains its four-field sample schema. The other arms record the
+[service suite metrics](#ordinary-workloads-for-issue-54). No instrumentation
+is inserted inside the timed replay loops. Do not compare individual batch
+positions across different workload orders as if they ran simultaneously.
+
+For a completed campaign, split the single top-level JSON object by arm
+without altering the session arrays. Keep each value as `<arm>.json` and
+run `python3 -B ops/scorecard/drift.py --report DIRECTORY`. The report
+uses the median of each session's 30 batch means and the 29th sorted
+value for p95. Report the median of the five session statistics on each
+guest. Effects pair session medians within a guest, case and language,
+then report their median and full observed range. These are driver
+comparisons. The #51 language verdicts and investigation threshold stand.

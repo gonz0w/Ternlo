@@ -1,5 +1,7 @@
 # M20 · How much does the decoder matter in a supervised service?
 
+Read the [matched recovery investigation](M20-DRIFT.md) before using warehouse timings from this suite.
+
 **Binary decoding and supervised calls reached practical parity on all
 three guests.** The collection transform produced one directional lead,
 one practical tie and one inconclusive result. All six warehouse comparisons
