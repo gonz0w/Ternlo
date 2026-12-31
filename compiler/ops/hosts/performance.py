@@ -69,7 +69,7 @@ backend readers
 
 def overlay(i):
     d = ROOT / f"seed{i}"
-    for name in ("agent.py", "start", "discover.py", "capacity.py"):
+    for name in ("agent.py", "maintenance.py", "start", "discover.py", "capacity.py"):
         shutil.copy(HERE / name, d)
     (d / "router.cfg").write_text(routing(i))
     sec = d / "state/secrets"

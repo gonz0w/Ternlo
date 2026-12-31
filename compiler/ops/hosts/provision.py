@@ -274,7 +274,7 @@ def prepare():
 def refresh():
     for i in IDS:
         d = ROOT / f"seed{i}"
-        for name in ("agent.py", "discover.py", "start", "status"):
+        for name in ("agent.py", "maintenance.py", "discover.py", "start", "status"):
             shutil.copy(HERE / name, d)
         (d / "db.bundle").write_bytes(
             (d / "pg/db.pem").read_bytes() + (d / "pg/db.key").read_bytes()

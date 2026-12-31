@@ -159,19 +159,18 @@ if __name__ == "__main__":
             (ROOT / stop).unlink(missing_ok=True)
             launch(tag, [sys.executable, str(HERE / script), "watch"])
     elif action == "shutdown":
+        raise SystemExit("Use staged guest maintenance. See MAINTENANCE.md")
+    elif action == "stop-services":
         for stop in ("watch.stop", "renew.stop", "monitor.stop"):
             (ROOT / stop).touch()
-        # Quiesce the API and checkpoint before virtual power-off. Target only the named guests
-        # and the switch process launched out of this workspace.
+    elif action == "stop-switch":
         for i in IDS:
-            ssh(i, "rm -f /srv/run/enabled")
-        time.sleep(2)
-        for i in IDS:
-            ssh(i, "runuser -u postgres -- psql -v ON_ERROR_STOP=1 -c CHECKPOINT")
-        for i in IDS:
-            ssh(i, "sync")
-        for i in IDS:
-            cut(i)
+            with (ROOT / f"vm{i}.pid").open() as f:
+                try:
+                    os.kill(int(f.read()), 0)
+                except ProcessLookupError:
+                    continue
+                raise SystemExit("Guest process still present")
         pid = int((ROOT / "switch.pid").read_text())
         cmd = sp.check_output(["ps", "-p", str(pid), "-o", "command="]).decode().strip()
         if cmd.endswith(str(HERE / "vm.py") + " network"):
@@ -180,4 +179,4 @@ if __name__ == "__main__":
         for i in IDS:
             print(i, ssh(i, "hostname; cat /proc/sys/kernel/random/boot_id; /seed/status"))
     else:
-        raise SystemExit("switch | start N | cut N | status | services | shutdown")
+        raise SystemExit("switch | start N | cut N | status | services | stop-services | stop-switch")
