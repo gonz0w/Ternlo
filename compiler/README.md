@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [private predicate results](M20-PREDICATES.md) for the latest pure decision comparison and remaining gap.
+
 See the [M20 scorecard](M20-FINAL.md) for Ternlo, Elixir and Erlang results, isolated recovery and build costs.
 
 See [warehouse recovery drift](M20-DRIFT.md) for the matched driver comparison and mailbox diagnostic.
