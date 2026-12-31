@@ -37,14 +37,17 @@ def unpack(name, output, guest, run):
 def validate(name, report, guest, run):
     require(report["arm"] == name and name in ARMS and report["guest"] == guest
             and report["run"] == run, "wrong arm or session")
-    setup = report["setup"]
+    check_setup(report["setup"])
+    suite = score if name == "original" else holdout
+    return suite.summarize(report, guest, run, ARMS[name])
+
+
+def check_setup(setup):
     require(type(setup["schedulers"]) is int and type(setup["online"]) is int
             and setup["schedulers"] == setup["online"] == 1, "scheduler mismatch")
     require(setup["emulator"] == "jit" and setup["warp"] == "multi_time_warp"
             and isinstance(setup["clock"], str) and setup["clock"] not in ("", "undefined")
             and type(setup["resolution"]) is int and setup["resolution"] > 0, "clock setup")
-    suite = score if name == "original" else holdout
-    return suite.summarize(report, guest, run, ARMS[name])
 
 
 def verify(reports):

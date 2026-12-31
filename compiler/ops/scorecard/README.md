@@ -1,5 +1,7 @@
 # M20 performance scorecard
 
+See the [final comparison](../../M20-FINAL.md) for archived samples, results and offline verification.
+
 See [checked replay measurements](../../M20-REPLAY.md) for the untraced runtime, generated reducer loops and their comparison with the original implementation.
 
 Use [the M19 experiment](../../M19-RESULTS.md) to check the arithmetic. Run the following from `compiler/` with the [repository toolchain](../../../PROJECT.md#verification). The first three commands require only Python 3.11+ and local files.
@@ -155,3 +157,51 @@ value for p95. Report the median of the five session statistics on each
 guest. Effects pair session medians within a guest, case and language,
 then report their median and full observed range. These are driver
 comparisons. The #51 language verdicts and investigation threshold stand.
+
+## M20 final comparison
+
+The [final harness](final.py) runs the frozen scorecard and isolated replay
+without changing the #51 verdicts, batch widths or measured functions.
+Run these checks from `compiler/`. The default path collects no timings.
+
+```sh
+python3 -B ops/scorecard/test_final.py
+python3 -B ops/scorecard/final.py
+```
+
+Only with separate owner approval for one exclusive timing campaign and
+pinned guest access, use
+`python3 -B ops/scorecard/final.py --guests _build/new-final`.
+Choose a new directory. Apply #51 admission, power, timeout, cleanup and
+no-retry rules. Build once and record the bundle digest. Rotate four
+independent VM starts per guest turn in the same order as #83, advancing
+the initial arm by the guest visit index plus twice the session index.
+Use the same 30 rounds and three warmups in each timed arm.
+
+| Arm | Contents |
+| --- | --- |
+| original | The full #51 driver including the standalone M19 trio, shared boundary controls, alternate stock history and counter |
+| fresh | #83 fresh-process replay only. Exclude process creation, closure transfer and result collection from each interval |
+| sensors | #54 sensor transforms, frame decoding and the three client loads. A monitored process with exit trapping disabled sends completed rounds to its parent and checks its mailbox before leaving |
+| profile | One separate untimed #51 allocation and reductions profile per guest turn. No tracing during timing |
+
+The [sensor and profile driver](final_driver.erl) supplies the same clock
+and scheduler metadata as the [replay driver](drift_driver.erl).
+An unexpected message, failed oracle or mismatch in configuration,
+identity, order or widths invalidates the campaign. No HTTP or database
+work occurs inside these timings. The separate disposable PostgreSQL
+check in `ops/hosts/warehouse_check.py` covers crash takeover and audits.
+
+Host costs use five builds of each standalone sensor module into new
+directories. Rotate the starting language one place each round. Time
+each CLI invocation after toolchain warmup, including process startup
+and Ternlo's Mix checks. Run the same sensor oracle on the resulting BEAM
+outside the interval. Sizes refer to one module and exclude manifests,
+dependencies, shared runtime modules and the VM. These observations do
+not compare whole application build systems.
+
+Preserve `costs.json` and split `raw.json` by top-level arm name into
+`<arm>.json` without changing any records. The offline
+[report generator](final_report.py) verifies the archived data and
+recomputes tables. Keep missed or inconclusive findings open for owner
+review. Never use the timing verdict as a CI threshold.

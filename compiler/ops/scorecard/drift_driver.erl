@@ -1,6 +1,6 @@
 %% One VM per arm. Keep the two published drivers intact for comparison.
 -module(drift_driver).
--export([run/3,check/0]).
+-export([run/3,check/0,setup/0]).
 
 setup() ->
     Source=erlang:system_info(os_monotonic_time_source),
