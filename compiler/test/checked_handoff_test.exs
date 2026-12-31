@@ -6,9 +6,12 @@ defmodule Ternlo.CheckedHandoffTest do
   alias Ternlo.{ProviderCheck, ProviderLoader, Registry}
   @moduletag :tmp_dir
 
-  setup %{tmp_dir: dir} do
+  setup %{tmp_dir: dir} = context do
+    store = context[:store]
     root = Path.join(dir, "workspace")
     caps = ["provider_issue", "provider_verify"]
+
+    caps = if store, do: caps ++ ["provider_rotate", "provider_logout"], else: caps
 
     member = %{
       "name" => "member",
@@ -32,17 +35,36 @@ defmodule Ternlo.CheckedHandoffTest do
       File.mkdir_p!(Path.join(path, "src"))
       File.write!(Path.join(path, "ternlo.json"), Registry.encode(m))
 
-      File.write!(Path.join(path, "src/main.ternlo"), """
-      module #{m["name"]}
-      import #{dep}
-      pub fn issue(g: IssueGrant) -> Result<Unit, ProviderError> { #{call}.issue(g) }
-      pub fn verify(g: VerifyGrant) -> Result<Unit, ProviderError> { #{call}.verify(g) }
-      """)
+      extra =
+        if store do
+          """
+          pub fn rotate(g: RotateGrant) -> Result<Unit, ProviderError> { #{call}.rotate(g) }
+          pub fn logout(g: LogoutGrant) -> Result<Unit, ProviderError> { #{call}.logout(g) }
+          """
+        else
+          ""
+        end
+
+      File.write!(
+        Path.join(path, "src/main.ternlo"),
+        """
+        module #{m["name"]}
+        import #{dep}
+        pub fn issue(g: IssueGrant) -> Result<Unit, ProviderError> { #{call}.issue(g) }
+        pub fn verify(g: VerifyGrant) -> Result<Unit, ProviderError> { #{call}.verify(g) }
+        """ <> extra
+      )
     end
 
-    digest = ProviderCheck.resolve_handoff(root)
+    profile = if store, do: {:lifecycle, store}, else: :handoff
+
+    digest =
+      if store,
+        do: ProviderCheck.resolve_lifecycle(root),
+        else: ProviderCheck.resolve_handoff(root)
+
     File.write!(Path.join(root, "ternlo.approved"), digest <> "\n")
-    %{root: root, pins: Map.put(ProviderLoader.identity(:handoff), "lock", digest)}
+    %{root: root, pins: Map.put(ProviderLoader.identity(profile), "lock", digest)}
   end
 
   defp launch(c, mode, pins) do
@@ -72,6 +94,68 @@ defmodule Ternlo.CheckedHandoffTest do
       )
 
     String.trim(out)
+  end
+
+  for store <- [:immutable, :process] do
+    @tag store: store
+    test "checked issue, rotate, deny old, verify replacement, logout and deny reuse on #{store}",
+         c do
+      assert launch(Map.put(c, :vm, "lifecycle_vm.exs"), Atom.to_string(c.store), c.pins) ==
+               "model_lifecycle_verified"
+    end
+  end
+
+  @tag store: :immutable
+  test "lifecycle admission binds store, profile, lock, host, model and adapter", c do
+    c = Map.put(c, :vm, "lifecycle_vm.exs")
+    assert launch(c, "process", c.pins) == "not_started"
+
+    assert launch(
+             c,
+             "immutable",
+             Map.put(ProviderLoader.identity(:handoff), "lock", c.pins["lock"])
+           ) == "not_started"
+
+    for key <- ~w(lock bootstrap model adapter) do
+      assert launch(c, "immutable", Map.replace!(c.pins, key, "changed")) == "not_started"
+    end
+
+    assert_raise Mix.Error, ~r/workspace policy/, fn -> ProviderCheck.resolve_handoff(c.root) end
+  end
+
+  @tag store: :process
+  test "lifecycle resolution checks permissions and grants independently of lock validation", c do
+    for dir <- [c.root, Path.join(c.root, "packages/member")] do
+      manifest = Path.join(dir, "ternlo.json")
+      original = File.read!(manifest)
+      key = if dir == c.root, do: ["allow", "member"], else: ["capabilities"]
+      reduced = update_in(Registry.decode(original), key, &List.delete(&1, "provider_logout"))
+      File.write!(manifest, Registry.encode(reduced))
+
+      assert_raise Mix.Error, ~r/workspace policy/, fn ->
+        ProviderCheck.resolve_lifecycle(c.root)
+      end
+
+      File.write!(manifest, original)
+
+      path = Path.join(dir, "src/main.ternlo")
+      source = File.read!(path)
+
+      for changed <- [
+            String.replace(source, "RotateGrant", "LogoutGrant"),
+            String.replace(source, ".logout(g)", ".rotate(g)")
+          ] do
+        File.write!(path, changed)
+
+        assert_raise Mix.Error, ~r/handoff declaration/, fn ->
+          ProviderCheck.resolve_lifecycle(c.root)
+        end
+      end
+
+      File.write!(path, source)
+    end
+
+    assert ProviderCheck.resolve_lifecycle(c.root) == c.pins["lock"]
   end
 
   defp live(c) do
@@ -144,13 +228,13 @@ defmodule Ternlo.CheckedHandoffTest do
   end
 
   test "each compiled function must forward to its own action even with matching imports" do
-    assert forwarded?(:issue, :verify)
-    refute forwarded?(:verify, :issue)
+    assert forwarded?(issue: :issue, verify: :verify)
+    refute forwarded?(issue: :verify, verify: :issue)
+    assert forwarded?(issue: :issue, verify: :verify, rotate: :rotate, logout: :logout)
+    refute forwarded?(issue: :issue, verify: :verify, rotate: :logout, logout: :rotate)
   end
 
-  defp forwarded?(issue, verify) do
-    calls = [issue: issue, verify: verify]
-
+  defp forwarded?(calls) do
     functions =
       for {name, target} <- calls do
         arg = {:var, 1, :G}
@@ -160,13 +244,16 @@ defmodule Ternlo.CheckedHandoffTest do
 
     forms = [
       {:attribute, 1, :module, :app},
-      {:attribute, 1, :export, [issue: 1, verify: 1]} | functions
+      {:attribute, 1, :export, Enum.map(calls, fn {name, _} -> {name, 1} end)} | functions
     ]
 
     {:ok, :app, beam} = :compile.noenv_forms(forms, [:binary, :deterministic])
 
     exports =
-      for {name, type} <- [{"issue", "IssueGrant"}, {"verify", "VerifyGrant"}] do
+      for {action, _} <- calls do
+        name = Atom.to_string(action)
+        type = String.capitalize(name) <> "Grant"
+
         %{
           name: name,
           pure: false,
@@ -191,7 +278,7 @@ defmodule Ternlo.CheckedHandoffTest do
       %{source: "fixture"},
       %{name: "app", manifest: manifest, beam: beam},
       :app,
-      [:issue, :verify],
+      Keyword.keys(calls),
       :member
     )
   end

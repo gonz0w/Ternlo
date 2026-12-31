@@ -26,8 +26,11 @@ defmodule Ternlo.ProviderCheck do
     Registry.hash(bytes)
   end
 
-  def resolve_handoff(root) do
-    {bytes, _} = snapshot(root, :handoff)
+  def resolve_handoff(root), do: resolve_profile(root, :handoff)
+  def resolve_lifecycle(root), do: resolve_profile(root, :lifecycle)
+
+  defp resolve_profile(root, profile) do
+    {bytes, _} = snapshot(root, profile)
     Registry.replace(Path.join(root, "ternlo.lock"), bytes)
     Registry.hash(bytes)
   end
@@ -46,6 +49,9 @@ defmodule Ternlo.ProviderCheck do
   def load_handoff(root, pins), do: load(root, pins, :handoff)
 
   def load_live_handoff(root, pins), do: load(root, pins, :live_handoff)
+
+  def load_lifecycle(root, pins, store) when store in [:immutable, :process],
+    do: load(root, pins, {:lifecycle, store})
 
   defp load(root, pins, profile) do
     alias Ternlo.ProviderLoader
@@ -79,8 +85,16 @@ defmodule Ternlo.ProviderCheck do
 
   defp snapshot(root, :live_handoff), do: snapshot(root, :handoff)
 
+  defp snapshot(root, {:lifecycle, _}), do: snapshot(root, :lifecycle)
+
   defp snapshot(root, profile) do
-    caps = if profile == :handoff, do: ["provider_issue" | @caps], else: @caps
+    caps =
+      case profile do
+        :lifecycle -> ~w(provider_issue provider_verify provider_rotate provider_logout)
+        :handoff -> ["provider_issue" | @caps]
+        _ -> @caps
+      end
+
     manifest = %{@root | "capabilities" => caps, "allow" => %{"member" => caps}}
     app = package(root, manifest, "root", "member")
     packages = directory(root, "packages", ["member"])
@@ -148,14 +162,21 @@ defmodule Ternlo.ProviderCheck do
 
   # Import only declaration nodes. The provider has no body, implementation,
   # or globally registered types. Both paths use normal imported-call effects.
+  defp actions(:handoff), do: [{"issue", "IssueGrant"}, {"verify", "VerifyGrant"}]
+
+  defp actions(:lifecycle),
+    do: actions(:handoff) ++ [{"rotate", "RotateGrant"}, {"logout", "LogoutGrant"}]
+
+  defp actions(_), do: [{"verify", "VerifyGrant"}]
+
   defp provider(profile) do
     extra =
-      if profile == :handoff,
-        do: """
-        pub opaque type IssueGrant { HiddenIssue }
-        pub fn issue(g: IssueGrant) -> Result<Unit, ProviderError> { () }
-        """,
-        else: ""
+      for {name, type} <- actions(profile), name != "verify", into: "" do
+        """
+        pub opaque type #{type} { Hidden#{String.capitalize(name)} }
+        pub fn #{name}(g: #{type}) -> Result<Unit, ProviderError> { () }
+        """
+      end
 
     tree =
       parse("""
@@ -187,16 +208,15 @@ defmodule Ternlo.ProviderCheck do
     %{"std.provider" => items}
   end
 
-  # Keep the new fixture closed to these two literal forwarders.
-  defp check(source, mod, _, dependency, api, :handoff) do
+  defp check(source, mod, _, dependency, api, profile) when profile in [:handoff, :lifecycle] do
     call = if dependency == "std.provider", do: "provider", else: "member"
 
-    expected = """
-    module #{mod}
-    import #{dependency}
-    pub fn issue(g: IssueGrant) -> Result<Unit, ProviderError> { #{call}.issue(g) }
-    pub fn verify(g: VerifyGrant) -> Result<Unit, ProviderError> { #{call}.verify(g) }
-    """
+    declarations =
+      for {name, type} <- actions(profile), into: "" do
+        "pub fn #{name}(g: #{type}) -> Result<Unit, ProviderError> { #{call}.#{name}(g) }\n"
+      end
+
+    expected = "module #{mod}\nimport #{dependency}\n" <> declarations
 
     unless source == expected, do: fail("unexpected handoff declaration")
 
@@ -205,7 +225,7 @@ defmodule Ternlo.ProviderCheck do
         fail(d.code)
 
       {:ok, checked} ->
-        for {action, type} <- [{"issue", "IssueGrant"}, {"verify", "VerifyGrant"}],
+        for {action, type} <- actions(profile),
             key <- [action, dependency <> "." <> action] do
           signature = %{args: [type], result: @result, pure: false}
 
