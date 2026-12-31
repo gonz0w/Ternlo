@@ -1,6 +1,14 @@
 defmodule Ternlo.ProviderLoader do
   @moduledoc "Fixed synthetic profiles for a disposable VM."
   alias Ternlo.Registry
+  @lifecycle [:issue, :verify, :rotate, :logout]
+  @grant %{
+    run: "VerifyGrant",
+    verify: "VerifyGrant",
+    issue: "IssueGrant",
+    rotate: "RotateGrant",
+    logout: "LogoutGrant"
+  }
   @adapter :"std.provider"
   @targets [:app, :member, @adapter]
   @metadata [{:module_info, 0}, {:module_info, 1}]
@@ -41,6 +49,16 @@ defmodule Ternlo.ProviderLoader do
           "bootstrap" => host_files(~w(provider_loader.exs provider_check.exs inert_vm.exs))
         })
 
+      {:lifecycle, store} when store in [:immutable, :process] ->
+        Map.merge(common, %{
+          "profile" => "ternlo-lifecycle-model-#{store}-1",
+          "bootstrap" =>
+            host_files(
+              ~w(provider_loader.exs provider_check.exs lifecycle_vm.exs checked_lifecycle.exs)
+            ),
+          "model" => host_files(~w(lifecycle.exs))
+        })
+
       :live_handoff ->
         Map.merge(common, %{
           "profile" => "ternlo-handoff-otp-1",
@@ -76,6 +94,7 @@ defmodule Ternlo.ProviderLoader do
   defp adapter(profile) do
     file =
       case profile do
+        {:lifecycle, _} -> "lifecycle_provider.erl"
         :inert -> "inert_provider.erl"
         :otp -> "checked_provider.erl"
         :handoff -> "handoff_provider.erl"
@@ -105,13 +124,21 @@ defmodule Ternlo.ProviderLoader do
   defp edges(:handoff),
     do: [{Ternlo.CheckedHandoff, :issue, 1}, {Ternlo.CheckedHandoff, :verify, 1}]
 
+  defp edges({:lifecycle, _}), do: Enum.map(@lifecycle, &{Ternlo.CheckedLifecycle, &1, 1})
+
   defp edges(:otp), do: [{Ternlo.CheckedOTP, :verify, 1}]
 
   def validate(entries, artifacts, pins, profile \\ :inert)
 
   def validate([app, member], [a, m], pins, profile) do
-    actions = if profile in [:handoff, :live_handoff], do: [:issue, :verify], else: [:verify]
-    root = if profile in [:handoff, :live_handoff], do: actions, else: [:run]
+    actions =
+      case profile do
+        {:lifecycle, _} -> @lifecycle
+        p when p in [:handoff, :live_handoff] -> [:issue, :verify]
+        _ -> [:verify]
+      end
+
+    root = if actions == [:verify], do: [:run], else: actions
     adapter = adapter(profile)
 
     with true <- Registry.hash(adapter) == pins["adapter"],
@@ -145,7 +172,7 @@ defmodule Ternlo.ProviderLoader do
           optional: [],
           sendable: [],
           parameters: [
-            %{name: "g", type: if(fun == :issue, do: "IssueGrant", else: "VerifyGrant")}
+            %{name: "g", type: Map.fetch!(@grant, fun)}
           ],
           returns: "Result<Unit, ProviderError>"
         }
@@ -177,7 +204,8 @@ defmodule Ternlo.ProviderLoader do
   # reversed. On the pinned toolchain each must be a direct tail call.
   defp forwarders?(_, _, [_], _), do: true
 
-  defp forwarders?(beam, mod, [:issue, :verify], edges) do
+  defp forwarders?(beam, mod, functions, edges)
+       when functions in [[:issue, :verify], @lifecycle] do
     case :beam_disasm.file(beam) do
       {:beam_file, ^mod, _, _, _, code} ->
         Enum.all?(edges, fn {dep, action, 1} ->

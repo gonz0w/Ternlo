@@ -65,6 +65,40 @@ and cannot authorize another installation or collection. The view and
 outcome queries are driver assertions, never authorization decisions.
 
 This is a deterministic store experiment. It assumes a trusted owner
-supplies the action and synthetic evidence. Actual runner authentication,
-provider checks, tagged drains and checked rotation and logout belong to the
-next integration phase. Packages must review the contract before adoption.
+supplies the action and synthetic evidence. The
+[checked lifecycle trace](checked_lifecycle.exs) connects compiled callers
+to each store. Packages must review the contract before adoption.
+
+## Checked lifecycle trace
+
+The first [Phase 2C.3B increment](https://github.com/gonz0w/Ternlo/issues/76)
+uses a fresh local VM per backend. From `compiler/` run
+
+```sh
+mix format --check-formatted ops/hosts/{provider_check,provider_loader,checked_lifecycle,lifecycle_vm}.exs test/checked_handoff_test.exs
+mix test --warnings-as-errors test/checked_handoff_test.exs test/lifecycle_test.exs
+```
+
+The [launcher](../../test/checked_handoff_test.exs) selects the immutable
+or process profile and pins that choice along with the model, bootstrap,
+adapter, toolchain and workspace lock. The [child](lifecycle_vm.exs) checks
+the exact four permissions and literal forwarding functions in both
+packages before loading. Each action requires its own opaque grant.
+The loader checks the individual tail calls because swapping two targets
+can preserve the import list.
+
+Each monitored caller receives a fresh reference. The owner alone plans
+and commits against the selected store, checks the recorded outcome and
+waits for the compiled result and normal caller exit before activation
+and collection. Only the owner sees the collected marker.
+
+Issue and rotation each write twice. Verification of the old marker
+leaves the view unchanged. Verification of the replacement renews once.
+Logout writes once and later verification leaves the empty view unchanged.
+A second sequence checks that an owner revocation planned before rotation
+still applies after rotation and cannot affect a new family.
+
+The logical clock advances only at explicit trace steps. Receive timeouts
+bound waits in this fixture. Live OTP comparisons, deadlines during queued
+mutations, loss reconciliation and tagged cleanup remain unverified.
+Neither profile exposes a public session API.
