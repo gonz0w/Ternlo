@@ -1,3 +1,5 @@
+Code.require_file("offline_receipt.exs", __DIR__)
+
 defmodule Ternlo.ValueStore do
   @moduledoc false
   def new do
@@ -20,6 +22,15 @@ defmodule Ternlo.ValueStore do
   defp status(s), do: s.row.status
 
   def apply_event(s, _) when s.owner != self(), do: {:denied, s}
+
+  def apply_event(s, {:authorization, {:bind, _}})
+      when s.gate != :open or not is_map(s.row) or s.row.collected != true, do: {:denied, s}
+
+  def apply_event(s, {:authorization, event}) do
+    Ternlo.OfflineReceipt.step(s, s.now, event, &apply_event/2)
+  end
+
+  def apply_event(%{authorization: _} = s, _), do: {:denied, s}
 
   def apply_event(s, {:live, origin, until, runner, event}) do
     now = System.monotonic_time(:millisecond)
@@ -195,6 +206,21 @@ defmodule Ternlo.ProcessStore do
   def handle_info({:DOWN, ref, :process, _, _}, %{owner: ref} = s), do: {:stop, :normal, s}
   @impl true
   def handle_call(_, {pid, _}, s) when pid != s.driver, do: {:reply, :denied, s}
+
+  def handle_call({:authorization, {:bind, _}}, _, s)
+      when not is_nil(s.waiting) or not is_map(s.session) or s.session.taken != true,
+      do: {:reply, :denied, s}
+
+  def handle_call({:authorization, event}, _, s) do
+    {reply, next} =
+      Ternlo.OfflineReceipt.step(s, s.clock, event, fn state, command ->
+        execute(command, state)
+      end)
+
+    {:reply, reply, next}
+  end
+
+  def handle_call(_, _, %{authorization: _} = s), do: {:reply, :denied, s}
 
   def handle_call(event, _, s) do
     {response, state} = execute(event, s)
