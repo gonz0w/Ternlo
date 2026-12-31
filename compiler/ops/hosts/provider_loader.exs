@@ -49,6 +49,14 @@ defmodule Ternlo.ProviderLoader do
           "bootstrap" => host_files(~w(provider_loader.exs provider_check.exs inert_vm.exs))
         })
 
+      {:live_lifecycle, store} when store in [:immutable, :process] ->
+        Map.merge(common, %{
+          "profile" => "ternlo-lifecycle-otp-#{store}-1",
+          "bootstrap" =>
+            host_files(~w(provider_loader.exs provider_check.exs live_lifecycle_vm.exs)),
+          "broker" => host_files(~w(live_lifecycle.exs lifecycle.exs otp_provider.exs))
+        })
+
       {:lifecycle, store} when store in [:immutable, :process] ->
         Map.merge(common, %{
           "profile" => "ternlo-lifecycle-model-#{store}-1",
@@ -94,6 +102,7 @@ defmodule Ternlo.ProviderLoader do
   defp adapter(profile) do
     file =
       case profile do
+        {:live_lifecycle, _} -> "live_lifecycle_provider.erl"
         {:lifecycle, _} -> "lifecycle_provider.erl"
         :inert -> "inert_provider.erl"
         :otp -> "checked_provider.erl"
@@ -124,6 +133,7 @@ defmodule Ternlo.ProviderLoader do
   defp edges(:handoff),
     do: [{Ternlo.CheckedHandoff, :issue, 1}, {Ternlo.CheckedHandoff, :verify, 1}]
 
+  defp edges({:live_lifecycle, _}), do: Enum.map(@lifecycle, &{Ternlo.LiveLifecycle, &1, 1})
   defp edges({:lifecycle, _}), do: Enum.map(@lifecycle, &{Ternlo.CheckedLifecycle, &1, 1})
 
   defp edges(:otp), do: [{Ternlo.CheckedOTP, :verify, 1}]
@@ -133,7 +143,7 @@ defmodule Ternlo.ProviderLoader do
   def validate([app, member], [a, m], pins, profile) do
     actions =
       case profile do
-        {:lifecycle, _} -> @lifecycle
+        {kind, _} when kind in [:lifecycle, :live_lifecycle] -> @lifecycle
         p when p in [:handoff, :live_handoff] -> [:issue, :verify]
         _ -> [:verify]
       end

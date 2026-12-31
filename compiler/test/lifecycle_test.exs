@@ -4,6 +4,48 @@ defmodule Ternlo.LifecycleTest do
   use ExUnit.Case, async: true
   alias Ternlo.Lifecycle, as: L
 
+  @tag :live_store
+  test "queued process mutation rechecks the deadline at execution" do
+    {:process, pid} = store = L.open(:process)
+    start = System.monotonic_time(:millisecond)
+    {_, id} = plan(store, :issue)
+    :ok = :sys.suspend(pid)
+
+    try do
+      until = System.monotonic_time(:millisecond) + 50
+      request = :gen_server.send_request(pid, {:live, start, until, self(), {:commit, id}})
+      assert System.monotonic_time(:millisecond) < until
+      Process.sleep(55)
+      :ok = :sys.resume(pid)
+      assert {:reply, :denied} = :gen_server.receive_response(request, 1000)
+      assert_state(store, :empty, 0, 0)
+      assert L.outcome(store, id, :commit) == nil
+      {_, other} = plan(store, :issue)
+      assert {:pending, _} = L.step(store, {:live, start, start + 2000, self(), {:commit, other}})
+    after
+      :sys.resume(pid)
+      L.close(store)
+    end
+  end
+
+  for backend <- [:immutable, :process] do
+    @tag :live_store
+    test "live activation denies an expired request on #{backend}" do
+      store = L.open(unquote(backend))
+
+      try do
+        {s, id} = plan(store, :issue)
+        s = step(s, {:commit, id}, :pending)
+        now = System.monotonic_time(:millisecond)
+        s = step(s, {:live, now - 2000, now, self(), {:activate, id}}, :denied)
+        assert_state(s, :empty, 2, 0)
+        assert L.outcome(s, id, :commit) == :pending
+      after
+        L.close(store)
+      end
+    end
+  end
+
   defp step(s, event, expected) do
     {result, next} = L.step(s, event)
     assert result == expected, inspect(event)
