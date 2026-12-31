@@ -23,6 +23,11 @@ ORDER = ("base_original", "inline_fresh", "base_profile",
          "inline_original", "base_fresh", "inline_profile")
 
 
+def start_index(guest, run):
+    # Five distinct starts per guest split opposite pairs 3:2 or 2:3.
+    return guest - 1 + run
+
+
 def bundles(data):
     return {key: data[key.split("_")[0]] for key in ORDER}
 
@@ -105,7 +110,7 @@ def main():
     if args.guests:
         (args.guests / "costs.json").write_text(json.dumps(costs, indent=2) + "\n")
         campaign.compare(bundles(data), args.guests / "raw.json", deadline,
-                         experiment=sys.modules[__name__])
+                         experiment=sys.modules[__name__], start_index=start_index)
 
 
 if __name__ == "__main__":
