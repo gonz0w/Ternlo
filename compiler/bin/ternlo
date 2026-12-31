@@ -4,5 +4,8 @@ caller=$(pwd -P)
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$here"
 export MIX_ENV=dev
+if [ "${1-}" = build ]; then
+  exec mix ternlo.bootstrap "$caller" "$@"
+fi
 mix compile --warnings-as-errors >&2
 exec mix run --no-compile --no-start -e 'Ternlo.Tool.main(System.argv())' -- "$caller" "$@"
