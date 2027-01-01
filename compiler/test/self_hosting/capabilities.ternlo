@@ -1,0 +1,63 @@
+module audit.capabilities
+
+import std.list
+import std.text
+
+type Tree {
+    Leaf(Int),
+    Branch(Tree, Tree),
+}
+
+pure fn sum(node: Tree) -> Int {
+    match node {
+        Leaf(n) => n,
+        Branch(left, right) => sum(left) + sum(right),
+    }
+}
+
+pub pure fn tree() -> Int {
+    sum(Branch(Leaf(1), Branch(Leaf(2), Leaf(4))))
+}
+
+pure fn collect(s: String, pos: Int, acc: List<(Int, Int)>) -> List<(Int, Int)> {
+    match text.split_first_scalar(s) {
+        None => list.reverse(acc),
+        Some((code, head, rest)) => collect(rest, pos + text.byte_length(head), [(code, pos), ..acc]),
+    }
+}
+
+pub pure fn offsets(s: String) -> List<(Int, Int)> {
+    collect(s, 0, [])
+}
+
+type Problem {
+    code: String,
+    start: Int,
+    stop: Int,
+    line: Int,
+    column: Int,
+}
+
+pure fn unexpected(pos: Int, line: Int, column: Int) -> Problem {
+    Problem(code: "P0003", start: pos, stop: pos, line: line, column: column)
+}
+
+pure fn advance(s: String, pos: Int, line: Int, column: Int) -> Problem {
+    match text.split_first_scalar(s) {
+        None => unexpected(pos, line, column),
+        Some((10, _, rest)) => advance(rest, pos + 1, line + 1, 1),
+        Some((_, head, rest)) => advance(rest, pos + text.byte_length(head), line, column + 1),
+    }
+}
+
+pub pure fn problem(prefix: String) -> (String, Int, Int, Int, Int) {
+    let d = advance(prefix, 0, 1, 1)
+    (d.code, d.start, d.stop, d.line, d.column)
+}
+
+pub pure fn first_byte(input: Bytes) -> Int {
+    match input {
+        <<head:u8, .._>> => head,
+        _ => -1,
+    }
+}

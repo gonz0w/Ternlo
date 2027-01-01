@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+Read the [self-hosting capability audit](M21-AUDIT.md) to see what Ternlo can already express and how to reproduce the lexer probes.
+
 See the [sensor profile](M20-SENSOR-PROFILE.md) for the cost of each snapshot build phase.
 
 See [snapshot sessions](M20-SNAPSHOT.md) for repeat builds with a fixed compiler.
