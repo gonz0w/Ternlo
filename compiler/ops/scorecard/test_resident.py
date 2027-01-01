@@ -11,6 +11,15 @@ class Resident(unittest.TestCase):
                       [2_000_000, 2_000_000, 2_000_000, 3_000_000, 50_000_000], 500]
                      for i, case, lang in r.schedule()]
 
+    def test_archive(self):
+        data = r.score.read(r.score.DATA / "m20/resident.json")
+        doc = (r.score.DATA.parent / "M20-RESIDENT.md").read_text()
+        self.assertIn(r.report(data), doc)
+        with self.assertRaises(ValueError):
+            r.report(dict(data, inputs={}))
+        with self.assertRaises(ValueError):
+            r.report(dict(data, revision="invalid"))
+
     def test_rotation_and_pairing(self):
         self.assertEqual(len(self.rows), 30)
         for case in ("sensor", "route"):
