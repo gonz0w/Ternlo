@@ -1,5 +1,7 @@
 # M20 performance scorecard
 
+See the [sensor profile](../../M20-SENSOR-PROFILE.md) for the cost of each snapshot build phase.
+
 See [snapshot sessions](../../M20-SNAPSHOT.md) for repeat builds with a fixed compiler.
 
 See the [parallel freshness profile](../../M20-REPROFILE.md) for the cost of checking compiler files on every build.

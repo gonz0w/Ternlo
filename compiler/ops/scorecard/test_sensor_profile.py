@@ -25,6 +25,15 @@ class SensorProfile(unittest.TestCase):
         self.assertEqual(totals["Unassigned"], 600)
         self.assertEqual(sum(totals.values()), 1000)
 
+    def test_archive(self):
+        data = p.score.read(p.score.DATA / "m20/sensor-profile.json")
+        doc = (p.score.DATA.parent / "M20-SENSOR-PROFILE.md").read_text()
+        self.assertIn(p.report(data), doc)
+        for bad in (dict(data, inputs={}), dict(data, mode="worker-session"),
+                    dict(data, revision="unknown")):
+            with self.assertRaises(ValueError):
+                p.report(bad)
+
     def test_schedule(self):
         self.assertEqual([r[2] for r in self.rows[::2]], ["stock", "probe", "stock", "probe", "stock"])
         self.rows[1][5] = [4000000]*5
