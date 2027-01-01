@@ -140,11 +140,12 @@ class _Pass:
         # The scripted channel must echo this exact immutable request, even
         # for consecutive polls of the same operation.
         require(isinstance(reply, Observation) and reply.request is query, "identity")
+        # A matching frame consumes control bytes even when it arrives too late.
+        require(count(reply.control_bytes, 0, 8192 - self.control_bytes), "control")
+        self.control_bytes += reply.control_bytes
         require(type(reply.at_ms) is int and reply.at_ms >= self.now, "clock")
         self.now = reply.at_ms
         require(self.now < self.deadline, "timeout")
-        require(count(reply.control_bytes, 0, 8192 - self.control_bytes), "control")
-        self.control_bytes += reply.control_bytes
         return reply.value
 
     def artifact(self, action):

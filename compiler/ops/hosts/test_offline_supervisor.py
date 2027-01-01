@@ -250,6 +250,38 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(model.supervise(runtime), "cleanup")
         self.assertTrue(runtime.quarantined)
 
+    def deadline_drain(self, reaped_bytes):
+        runtime = self.runtime()
+        runtime.control.update(members=8191, drain=1, reaped=reaped_bytes)
+        original = runtime.request
+
+        def request(query):
+            reply = original(query)
+            if query.action == "drain":
+                # Deliver the frame itself, not a transport timeout.
+                runtime.now = 50000
+                return replace(reply, at_ms=runtime.now)
+            return reply
+
+        runtime.request = request
+        return runtime
+
+    def test_deadline_reply_at_control_limit_allows_proven_cleanup(self):
+        runtime = self.deadline_drain(reaped_bytes=0)
+        self.assertEqual(model.supervise(runtime), "timeout")
+        self.assertIn("cancel", runtime.calls)
+        self.assertEqual(runtime.calls[-1], "removed")
+        self.assertFalse(runtime.quarantined)
+
+    def test_deadline_reply_counts_toward_cleanup_control_overflow(self):
+        runtime = self.deadline_drain(reaped_bytes=1)
+        self.assertEqual(model.supervise(runtime), "cleanup")
+        self.assertEqual(runtime.calls[-1], "reaped")
+        self.assertTrue(runtime.quarantined)
+        calls = runtime.calls.copy()
+        self.assertEqual(model.supervise(runtime), "quarantined")
+        self.assertEqual(runtime.calls, calls)
+
     def test_control_overflow_during_work_cannot_reset_at_cleanup(self):
         runtime = self.runtime()
         runtime.control.update(members=8192, drain=1)
