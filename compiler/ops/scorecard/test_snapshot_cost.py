@@ -13,6 +13,11 @@ class SnapshotCost(unittest.TestCase):
         with self.assertRaises(KeyError):
             s.command("unknown", Path("p"), "src", "out")
 
+    def test_archive(self):
+        data = s.score.read(s.score.DATA / "m20/snapshot.json")
+        doc = (s.score.DATA.parent / "M20-SNAPSHOT.md").read_text()
+        self.assertIn(s.report(data), doc)
+
     def test_strict(self):
         rows = [[i, case, arm, 100, 200, [2_999_999]*5, 500]
                 for i, case, arm in s.cost.schedule()]
