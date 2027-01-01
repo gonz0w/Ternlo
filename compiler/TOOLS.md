@@ -33,6 +33,11 @@ type checking, package verification, diagnostics, manifest generation
 and the isolated compiler worker. Use `bin/ternlo` for other commands
 or to let Mix check compiler freshness on each build.
 
+**After updating to the new receipt format**, run `bin/ternlo-fast prepare`
+and restart sessions. The [freshness verifier](M20-FRESHNESS.md) checks
+directory membership and file types before reading and hashing compiler
+files in bounded batches. A receipt must be a regular file.
+
 Preparation treats warnings as errors and writes a local receipt under
 `_build/fast`. A missing receipt, a changed compiler input, a different
 checkout path or changed compiler outputs can require another

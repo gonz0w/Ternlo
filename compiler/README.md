@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [compiler freshness verification](M20-FRESHNESS.md) for repeat-build measurements and upgrade instructions.
+
 See the [persistent build profile](M20-PROFILE.md) for five phases and the 3 ms repeat goal.
 
 See [resident compiler comparisons](M20-RESIDENT.md) for matched Ternlo, Elixir and Erlang build requests.
