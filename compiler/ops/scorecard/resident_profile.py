@@ -94,7 +94,7 @@ def normalize(events):
              for key, start, end in events[i:i+n]] for i in range(0, len(events), n)]
 
 
-def instrument(project):
+def instrument(project, *, snapshot=False):
     # Only the pinned scratch archive is edited. The real compiler never sees a flag.
     build = project / "lib/ternlo/build_session.ex"
     c.replace(build, '    IO.puts("ready")', '''    :ets.new(:phase_events, [:named_table, :public, :ordered_set])
@@ -121,8 +121,9 @@ def instrument(project):
 
   defp record(name, a, b) do
     :ets.insert(:phase_events, {System.unique_integer([:monotonic]), name, a, b})''')
-    c.replace(project / "bin/fast.exs", "if current != stamp.(sources.()), do: fail.()",
-              """inputs = sources.()
+    if not snapshot:
+        c.replace(project / "bin/fast.exs", "if current != stamp.(sources.()), do: fail.()",
+                  """inputs = sources.()
       Process.put(:phase_split, System.monotonic_time(:nanosecond))
       if current != stamp.(inputs), do: fail.()""")
 
@@ -130,7 +131,8 @@ def instrument(project):
         c.replace(path, expr, f'Ternlo.BuildSession.measure("{key}", fn -> {expr} end)')
 
     lib = project / "lib/ternlo"
-    wrap(build, "verify", "verify.()")
+    if not snapshot:
+        wrap(build, "verify", "verify.()")
     c.replace(lib / "cli.ex", "{entries, plan} = checked_plan(path, queries)",
               '{entries, plan} = Ternlo.BuildSession.measure("check", fn -> checked_plan(path, queries) end)')
     wrap(lib / "project.ex", "ir", "IR.lower(checked, source)")
@@ -152,7 +154,8 @@ def report(data):
     return render(data["rows"])
 
 
-def compare(tmp, timed, revision, inject, decode, validate, summary):
+def compare(tmp, timed, revision, inject, decode, validate, summary, *,
+            order=schedule, mode="worker-session"):
     deadline = time.monotonic()+550 if timed else None
     projects = {arm: checkout(tmp / arm, revision, deadline) for arm in ARMS}
     inject(projects["probe"])
@@ -165,13 +168,14 @@ def compare(tmp, timed, revision, inject, decode, validate, summary):
     for project in projects.values():
         c.run([project / "bin/ternlo-fast", "prepare"], project, deadline)
     expected, rows = {}, []
-    for i, case, arm in schedule():
+    for i, case, arm in order():
         if not timed and i > 0:
             break
         project = projects[arm]
         out = tmp / f"{i}-{case}-{arm}"
         out.mkdir()
         args = resident.command("ternlo", project, sources[case, "ternlo"], out)
+        args[1] = mode
         costs = resident.session(args, case, "ternlo", tmp, out, expected, deadline, timed)
         spans = []
         trace = project / "_build/phases.json"
