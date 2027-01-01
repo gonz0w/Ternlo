@@ -71,6 +71,7 @@ python3 -B ops/scorecard/test_session.py
 python3 -B ops/scorecard/test_worker_cost.py
 python3 -B ops/scorecard/test_resident.py
 python3 -B ops/scorecard/test_resident_profile.py
+python3 -B ops/scorecard/test_fresh_cost.py
 python3 -B ops/scorecard/test_resident_drivers.py
 python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
