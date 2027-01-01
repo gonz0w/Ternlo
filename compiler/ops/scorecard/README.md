@@ -1,5 +1,7 @@
 # M20 performance scorecard
 
+See [resident compiler comparisons](../../M20-RESIDENT.md) for matched Ternlo, Elixir and Erlang build requests.
+
 See the [final comparison](../../M20-FINAL.md) for archived samples, results and offline verification.
 
 See [checked replay measurements](../../M20-REPLAY.md) for the untraced runtime, generated reducer loops and their comparison with the original implementation.
