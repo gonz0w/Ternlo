@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [resident compiler comparisons](M20-RESIDENT.md) for matched Ternlo, Elixir and Erlang build requests.
+
 See [reusable OTP workers](M20-WORKER.md) for serial code generation in an isolated VM.
 
 See [persistent compiler sessions](M20-SESSION.md) for first and repeat build costs.
