@@ -71,6 +71,38 @@ beyond the required output directory at startup.
 
 See the [session measurements](M20-SESSION.md) for startup and repeat costs.
 
+## Reuse the OTP code generator
+
+Use this opt-in mode for repeated builds of one trusted project.
+Run from `compiler/` after preparing the checkout.
+
+```sh
+bin/ternlo-fast prepare
+printf 'build\nbuild\nquit\n' | bin/ternlo-fast worker-session --out _build/worker-demo ops/scorecard/sensor.ternlo
+```
+
+The [session protocol](#keep-the-compiler-open) still uses private pipes.
+Drain stderr and read one stdout reply before sending the next command.
+The worker starts before `ready`. **Restart after any error** in this
+mode. A rejected build returns `error` and the session closes. Worker
+failure can close the pipe without a reply. Reject missing replies,
+avoid using partial outputs and inspect diagnostics before starting
+a new session. Close stdin or send `quit` and wait for successful exit.
+
+One separate OTP VM handles up to 100 module compilations serially
+across at most 100 builds. A multi-module project can reach the module
+limit sooner. The next module beyond the budget fails the build.
+The worker checks its atom count after each compilation and refuses to
+return a result at 65,536 atoms or more. It limits a module to 25 seconds
+of worker processing and each forms or BEAM payload to 16 MiB. These
+guards cannot prevent exhaustion inside a single large compilation.
+
+Use a trusted project, compiler installation and environment. This
+isolates generated atoms from the caller. The worker has the same OS
+permissions as its parent and offers no sandbox for hostile input.
+Use `session` for parallel emission, recovery after type errors and a
+fresh worker per module. See [worker comparisons](M20-WORKER.md).
+
 ## Try the REST project
 
 At the shell prompt enter each line separately.

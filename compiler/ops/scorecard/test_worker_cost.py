@@ -4,6 +4,11 @@ import session_cost as s
 
 
 class WorkerCost(unittest.TestCase):
+    def test_archive(self):
+        data = s.score.read(s.score.DATA / "m20/worker.json")
+        doc = (s.score.DATA.parent / "M20-WORKER.md").read_text()
+        self.assertIn(s.report(data, s.WORKERS), doc)
+
     def test_worker_pairs(self):
         rows = [[i, case, lang, 120, 80, 101, 60 if lang in s.WORKERS else 0]
                 for i, case, lang in s.schedule(s.WORKERS)]
