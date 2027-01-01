@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [prepared builds](M20-LAUNCHER.md) for the opt-in launcher without Mix startup.
+
 See [CLI build times](M20-BUILDS.md) for the single-launch compiler and comparison with Elixir and Erlang.
 
 See [reducer inlining](M20-REDUCERS.md) for frozen and isolated persistent replay results.

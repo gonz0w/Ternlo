@@ -15,6 +15,34 @@ ternlo explain E3001
 ternlo repl ../examples/rest
 ```
 
+## Build without starting Mix
+
+For repeated builds in a trusted compiler checkout, prepare the compiler
+once with Mix. The second command uses a fresh Elixir VM and starts no Mix
+application. Run both from `compiler/` with the repository toolchain.
+
+```sh
+bin/ternlo-fast prepare
+bin/ternlo-fast build --out _build/fast-demo ops/scorecard/sensor.ternlo
+bin/ternlo verify ops/scorecard/sensor.ternlo _build/fast-demo
+```
+
+The prepared command accepts the usual `build` arguments, including
+`--jobs`, `--cache` and paths relative to your calling directory. It retains
+type checking, package verification, diagnostics, manifest generation
+and the isolated compiler worker. Use `bin/ternlo` for other commands
+or to let Mix check compiler freshness on each build.
+
+Preparation treats warnings as errors and writes a local receipt under
+`_build/fast`. A missing receipt, a changed compiler input, a different
+checkout path or changed compiler outputs can require another
+`bin/ternlo-fast prepare`. Editing application sources alone needs no
+preparation. Run preparation again when changing toolchains or build
+settings. Keep the compiler checkout and outputs under your control.
+The receipt detects changes but cannot authenticate a checkout an attacker
+can rewrite. Avoid concurrent preparation or compiler edits during builds.
+Keep application output and caches outside the prepared directory.
+
 ## Try the REST project
 
 At the shell prompt enter each line separately.
