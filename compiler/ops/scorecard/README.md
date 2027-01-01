@@ -205,3 +205,30 @@ Preserve `costs.json` and split `raw.json` by top-level arm name into
 [report generator](final_report.py) verifies the archived data and
 recomputes tables. Keep missed or inconclusive findings open for owner
 review. Never use the timing verdict as a CI threshold.
+
+## Untimed CLI build checks
+
+From `compiler/`, run `python3 -B ops/scorecard/test_build_phases.py` for
+synthetic accounting and `python3 -B ops/scorecard/build_phases.py` for a
+local smoke check. The latter builds two disposable copies of the current
+compiler with the [repository toolchain](../../../PROJECT.md#verification).
+It adds markers to one copy, warms both toolchains, then compares CLI streams
+and every output file for clean and repeat sensor and route builds. A type
+error must preserve the diagnostic and exit status without producing files.
+
+The five markers divide a future observation into six intervals.
+
+| Boundaries | Included work |
+| --- | --- |
+| Launch to alias entry | Shell, VM startup and early Mix setup |
+| Alias entry to checked | Toolchain check and restoration of the output stream |
+| Checked to artifacts | Dispatch, caller directory, options and cache setup |
+| Artifacts to write | Compilation and preparation to write |
+| Write to written | Output directory, files and logging |
+| Written to exit | Return, shutdown and process collection |
+
+The smoke check records order only. The unit tests use invented observations
+on one clock. Any later timing study needs separate approval, a common clock
+for all boundaries, and a comparison with uninstrumented builds to assess
+marker and observation overhead. The [earlier measurements](../../M20-BUILDS.md)
+cannot separate these intervals.
