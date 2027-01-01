@@ -43,6 +43,34 @@ The receipt detects changes but cannot authenticate a checkout an attacker
 can rewrite. Avoid concurrent preparation or compiler edits during builds.
 Keep application output and caches outside the prepared directory.
 
+## Keep the compiler open
+
+After preparation, use one foreground VM for repeated builds of the same
+trusted project. This example runs two builds and exits.
+
+```sh
+printf 'build\nbuild\nquit\n' | bin/ternlo-fast session --out _build/session-demo ops/scorecard/sensor.ternlo
+```
+
+For an editor or build loop, launch that command without the pipeline.
+Use private pipes, read `ready` from stdout, send `build` followed by LF
+and wait for `ok` or `error` followed by LF before sending another request.
+Drain stderr continuously or inherit it for progress and diagnostics.
+Only consume artifacts after `ok`. An error can leave previous or partial
+outputs. Correct the sources and send another build. Use a dedicated
+output directory and avoid concurrent writers.
+
+Send `quit` followed by LF or close stdin to finish. The session exits
+after 100 build requests, including errors. Invalid commands and stale
+preparation terminate the process with a nonzero exit code. Treat a
+missing reply as a failed request. Start a new session after the limit
+or after preparing a changed compiler. Clients control idle lifetime.
+This interface has no network listener, shared cache or options to run
+project code. It accepts neither arbitrary paths on stdin nor build flags
+beyond the required output directory at startup.
+
+See the [session measurements](M20-SESSION.md) for startup and repeat costs.
+
 ## Try the REST project
 
 At the shell prompt enter each line separately.

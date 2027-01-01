@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [persistent compiler sessions](M20-SESSION.md) for first and repeat build costs.
+
 See [prepared builds](M20-LAUNCHER.md) for the opt-in launcher without Mix startup.
 
 See [CLI build times](M20-BUILDS.md) for the single-launch compiler and comparison with Elixir and Erlang.

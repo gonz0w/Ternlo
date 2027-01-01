@@ -4,6 +4,11 @@ import session_cost as s
 
 
 class SessionCost(unittest.TestCase):
+    def test_archive(self):
+        data = s.score.read(s.score.DATA / "m20/session.json")
+        doc = (s.score.DATA.parent / "M20-SESSION.md").read_text()
+        self.assertIn(s.report(data), doc)
+
     def test_complete_evidence(self):
         with self.assertRaises(ValueError):
             s.report(dict(inputs={}, revisions=s.REVISIONS, rows=[]))
