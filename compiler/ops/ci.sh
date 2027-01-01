@@ -76,6 +76,7 @@ python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
 python3 -B test/tools/launcher.py
 python3 -B test/tools/fast_launcher.py
+python3 -B test/tools/freshness.py
 python3 -B test/tools/session.py
 python3 -B test/tools/worker_session.py
 python3 -B ops/scorecard/final.py
