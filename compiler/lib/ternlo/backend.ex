@@ -1,17 +1,30 @@
 defmodule Ternlo.Backend do
-  @moduledoc "Compile a typed module in a fresh OTP process, without loading its BEAM."
+  @moduledoc "Compile a typed module in a separate OTP process, without loading its BEAM."
   alias Ternlo.{Diagnostic, Forms}
 
-  def compile(ir, cache \\ nil) do
+  def clean_env do
+    for key <- ~w(ERL_COMPILER_OPTIONS ERL_AFLAGS ERL_FLAGS ERL_ZFLAGS ERL_LIBS ERL_PATH),
+        do: {key, nil}
+  end
+
+  def compile(ir, cache \\ nil, pid \\ nil) do
     if launcher = System.find_executable("escript") do
       worker = Application.app_dir(:ternlo, "priv/compile.escript")
       forms = Forms.module(ir)
       data = :erlang.term_to_binary(forms)
 
-      if byte_size(data) > 16_777_216 do
-        error("generated forms exceed 16 MiB")
-      else
-        Ternlo.BuildCache.fetch(cache, data, fn -> run(launcher, worker, data) end)
+      cond do
+        byte_size(data) > 16_777_216 ->
+          error("generated forms exceed 16 MiB")
+
+        is_pid(pid) ->
+          case Ternlo.CodegenWorker.compile(pid, data) do
+            {:ok, beam} -> {:ok, beam}
+            :failed -> error("isolated OTP worker retired")
+          end
+
+        true ->
+          Ternlo.BuildCache.fetch(cache, data, fn -> run(launcher, worker, data) end)
       end
     else
       error("OTP escript executable not found")
@@ -29,13 +42,9 @@ defmodule Ternlo.Backend do
       output = Path.join(dir, "artifact")
       File.write!(input, data)
 
-      env =
-        for key <- ~w(ERL_COMPILER_OPTIONS ERL_AFLAGS ERL_FLAGS ERL_ZFLAGS ERL_LIBS ERL_PATH),
-            do: {key, nil}
-
       case System.cmd(launcher, [worker, input, output],
              cd: dir,
-             env: env,
+             env: clean_env(),
              stderr_to_stdout: true
            ) do
         {_, 0} -> {:ok, File.read!(output)}

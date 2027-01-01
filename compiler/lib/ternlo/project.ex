@@ -117,10 +117,11 @@ defmodule Ternlo.Project do
   def compile(entries, mode \\ :build, opts \\ []) do
     jobs = Keyword.get(opts, :jobs, 4)
     cache = Keyword.get(opts, :cache)
+    worker = Keyword.get(opts, :worker)
     unless jobs in 1..16, do: Mix.raise("jobs must be 1 through 16")
 
     entries
-    |> Task.async_stream(&emit_entry(&1, mode, cache),
+    |> Task.async_stream(&emit_entry(&1, mode, cache, worker),
       max_concurrency: jobs,
       ordered: true,
       timeout: :infinity
@@ -136,7 +137,7 @@ defmodule Ternlo.Project do
     end
   end
 
-  defp emit_entry(%{checked: checked, path: path, source: source}, mode, cache) do
+  defp emit_entry(%{checked: checked, path: path, source: source}, mode, cache, worker) do
     ir = unwrap(IR.lower(checked, source), path)
 
     ir =
@@ -166,7 +167,7 @@ defmodule Ternlo.Project do
           ir
       end
 
-    {:ok, unwrap(Ternlo.emit(ir, source, cache), path)}
+    {:ok, unwrap(Ternlo.emit(ir, source, cache, worker), path)}
   catch
     {:project, path, errors} -> {:error, path, errors}
   end

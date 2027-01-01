@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [reusable OTP workers](M20-WORKER.md) for serial code generation in an isolated VM.
+
 See [persistent compiler sessions](M20-SESSION.md) for first and repeat build costs.
 
 See [prepared builds](M20-LAUNCHER.md) for the opt-in launcher without Mix startup.

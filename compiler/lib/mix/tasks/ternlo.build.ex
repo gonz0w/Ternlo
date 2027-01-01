@@ -3,7 +3,9 @@ defmodule Mix.Tasks.Ternlo.Build do
   @shortdoc "Build checked Ternlo sources as standalone BEAM files"
   @requirements ["compile"]
 
-  def run(args) do
+  def run(args), do: build(args, nil)
+
+  def build(args, worker) do
     {options, paths} =
       OptionParser.parse!(args, strict: [out: :string, cache: :string, jobs: :integer])
 
@@ -15,7 +17,11 @@ defmodule Mix.Tasks.Ternlo.Build do
 
     {us, files} =
       :timer.tc(fn ->
-        Ternlo.Artifacts.files(hd(paths), nil, cache: cache, jobs: options[:jobs] || 4)
+        Ternlo.Artifacts.files(hd(paths), nil,
+          cache: cache,
+          worker: worker,
+          jobs: if(worker, do: 1, else: options[:jobs] || 4)
+        )
       end)
 
     if cache do
