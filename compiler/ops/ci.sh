@@ -69,6 +69,8 @@ python3 -B ops/scorecard/test_compile_cost.py
 python3 -B ops/scorecard/test_fast_build.py
 python3 -B ops/scorecard/test_session.py
 python3 -B ops/scorecard/test_worker_cost.py
+python3 -B ops/scorecard/test_resident.py
+python3 -B ops/scorecard/test_resident_drivers.py
 python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
 python3 -B test/tools/launcher.py
