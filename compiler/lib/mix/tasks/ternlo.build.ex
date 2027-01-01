@@ -20,7 +20,7 @@ defmodule Mix.Tasks.Ternlo.Build do
 
     if cache do
       %{hits: h, misses: m} = Ternlo.BuildCache.stats(cache)
-      Mix.shell().info("Compilation #{us} us, #{h} cache hits, #{m} misses")
+      Ternlo.CLI.info("Compilation #{us} us, #{h} cache hits, #{m} misses")
     end
 
     File.mkdir_p!(dir)
@@ -32,7 +32,7 @@ defmodule Mix.Tasks.Ternlo.Build do
         do: Mix.raise("invalid artifact destination")
 
       File.write!(file, bytes)
-      Mix.shell().info("Built #{file} (#{byte_size(bytes)} bytes)")
+      Ternlo.CLI.info("Built #{file} (#{byte_size(bytes)} bytes)")
     end
   end
 end

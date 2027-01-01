@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+caller=$(pwd -P)
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$here"
+export MIX_ENV=dev
+exec elixir --erl "+S 2:2" bin/fast.exs "$caller" "$@"
