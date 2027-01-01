@@ -57,8 +57,27 @@ defmodule Ternlo.VM do
   def decimal_files, do: beams([:ternlo_decimal])
   def service_files, do: beams([:ternlo_pg, :ternlo_remote, :ternlo_http, :ternlo_service])
 
+  # Runtime artifacts are copied into application output, even when the
+  # compiler modules themselves have already been loaded. This private VM
+  # owns exactly one snapshot for its lifetime.
+  @doc false
+  def pin_runtime(modules) do
+    runtime =
+      for mod <- modules,
+          not String.starts_with?(Atom.to_string(mod), "Elixir."),
+          into: %{},
+          do: {mod, File.read!(:code.which(mod))}
+
+    :persistent_term.put({__MODULE__, :runtime}, runtime)
+  end
+
   defp beams(modules) do
-    for mod <- modules, into: %{}, do: {"#{mod}.beam", File.read!(:code.which(mod))}
+    snapshot = :persistent_term.get({__MODULE__, :runtime}, nil)
+
+    for mod <- modules, into: %{} do
+      bytes = if snapshot, do: Map.fetch!(snapshot, mod), else: File.read!(:code.which(mod))
+      {"#{mod}.beam", bytes}
+    end
   end
 
   def copy_runtime(dir) do

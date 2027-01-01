@@ -118,7 +118,7 @@ try do
       apply(Ternlo.Tool, :main, [args])
 
     [cwd, mode, "--out", out, project]
-    when mode in ["session", "worker-session"] and out != "" and project != "" ->
+    when mode in ["session", "worker-session", "snapshot-session"] and out != "" and project != "" ->
       verify = load.()
 
       apply(Ternlo.BuildSession, :run, [
@@ -131,7 +131,7 @@ try do
     _ ->
       IO.puts(
         :stderr,
-        "usage: ternlo-fast prepare | build [OPTIONS] PROJECT | session|worker-session --out DIR PROJECT"
+        "usage: ternlo-fast prepare | build [OPTIONS] PROJECT | session|worker-session|snapshot-session --out DIR PROJECT"
       )
 
       throw(:invalid_preparation)

@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [snapshot sessions](M20-SNAPSHOT.md) for repeat builds with a fixed compiler.
+
 See the [parallel freshness profile](M20-REPROFILE.md) for the cost of checking compiler files on every build.
 
 See [compiler freshness verification](M20-FRESHNESS.md) for repeat-build measurements and upgrade instructions.

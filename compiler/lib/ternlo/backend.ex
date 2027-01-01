@@ -9,7 +9,6 @@ defmodule Ternlo.Backend do
 
   def compile(ir, cache \\ nil, pid \\ nil) do
     if launcher = System.find_executable("escript") do
-      worker = Application.app_dir(:ternlo, "priv/compile.escript")
       forms = Forms.module(ir)
       data = :erlang.term_to_binary(forms)
 
@@ -24,6 +23,7 @@ defmodule Ternlo.Backend do
           end
 
         true ->
+          worker = Application.app_dir(:ternlo, "priv/compile.escript")
           Ternlo.BuildCache.fetch(cache, data, fn -> run(launcher, worker, data) end)
       end
     else
