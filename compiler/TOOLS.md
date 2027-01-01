@@ -108,6 +108,35 @@ permissions as its parent and offers no sandbox for hostile input.
 Use `session` for parallel emission, recovery after type errors and a
 fresh worker per module. See [worker comparisons](M20-WORKER.md).
 
+## Pin a compiler for one session
+
+Use `snapshot-session` when a trusted project should keep building with
+the compiler that was verified at startup. From `compiler/`, run
+
+```sh
+bin/ternlo-fast prepare
+printf 'build\nbuild\nquit\n' | bin/ternlo-fast snapshot-session --out _build/snapshot-demo ops/scorecard/sensor.ternlo
+```
+
+Keep the checkout stable until `ready`. Startup checks the preparation,
+starts the private worker, loads every compiler application module,
+retains the Erlang runtime files needed for output and verifies the
+preparation again. The VM then removes the prepared directory from
+its code path. This trades startup work and resident memory for fewer
+filesystem operations on repeat builds. The snapshot exists only in
+the foreground VM and its private worker.
+
+**Compiler changes after readiness have no effect on this session.**
+This includes fixes, changed receipts and removed compiler output. Stop
+the process, prepare again and start a new session to adopt an update.
+Use `worker-session` if a compiler change must reject the next request.
+Keep the installed toolchain and environment stable throughout.
+
+Project files, package checks and type checking remain live. No project
+build result is cached. The [worker protocol and limits](#reuse-the-otp-code-generator)
+apply, including termination after errors. Use one trusted project and
+a dedicated output directory. This mode provides no OS sandbox.
+
 ## Try the REST project
 
 At the shell prompt enter each line separately.

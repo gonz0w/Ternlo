@@ -48,16 +48,16 @@ def render(rows):
     return "\n".join([*lines, "", *paired, ""])
 
 
-def report(data):
-    require(data["revisions"] == REVISIONS, "wrong revisions")
+def report(data, revisions=REVISIONS):
+    require(data["revisions"] == revisions, "wrong revisions")
     require(data["inputs"] == score.read(score.DATA / "m20/builds.json")["inputs"],
             "wrong input identity")
     return render(data["rows"])
 
 
-def campaign(tmp, timed):
+def compare(tmp, timed, revisions, command):
     deadline = time.monotonic()+550 if timed else None
-    projects = {arm: checkout(tmp / arm, rev, deadline) for arm, rev in REVISIONS.items()}
+    projects = {arm: checkout(tmp / arm, rev, deadline) for arm, rev in revisions.items()}
     c.sources(tmp)
     sources = {(case, lang): (c.HERE if case == "sensor" else tmp) / (case+"."+lang)
                for case in c.CASES for lang in ("ternlo", "erl", "ex")}
@@ -73,15 +73,22 @@ def campaign(tmp, timed):
         project = projects[arm]
         out = tmp / f"{i}-{case}-{arm}"
         out.mkdir()
-        args = resident.command("ternlo", project, sources[case, "ternlo"], out)
+        args = command(arm, project, sources[case, "ternlo"], out)
         costs = resident.session(args, case, "ternlo", tmp, out, expected, deadline, timed)
         rows.append([i, case, arm, *costs])
     if timed:
         resident.power()
         require(time.monotonic() < deadline, "expired campaign")
-        data = dict(revisions=REVISIONS, inputs=inputs, rows=rows)
-        report(data)
+        data = dict(revisions=revisions, inputs=inputs, rows=rows)
+        report(data, revisions)
         return data
+
+
+def campaign(tmp, timed):
+    def command(arm, project, source, out):
+        return resident.command("ternlo", project, source, out)
+
+    return compare(tmp, timed, REVISIONS, command)
 
 
 if __name__ == "__main__":
