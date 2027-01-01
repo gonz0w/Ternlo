@@ -50,6 +50,7 @@ mix format --check-formatted
 python3 -B ops/hosts/test_maintenance.py
 python3 -B ops/hosts/test_cold_start.py
 python3 -B -W error ops/hosts/test_review_worker.py
+python3 -B -W error ops/hosts/test_offline_supervisor.py
 python3 -B ops/hosts/test_discovery_check.py
 python3 -B ops/hosts/saga_check.py
 python3 -B ops/hosts/test_warehouse_check.py
