@@ -12,7 +12,7 @@ fail = fn ->
     "Missing or stale compiler. Run bin/ternlo-fast prepare in a trusted checkout."
   )
 
-  System.halt(1)
+  throw(:invalid_preparation)
 end
 
 files = fn visit, path ->
@@ -60,34 +60,46 @@ load = fn ->
   fn -> if verify.() != initial, do: fail.() end
 end
 
-case System.argv() do
-  [_, "prepare"] ->
-    before = sources.()
+try do
+  case System.argv() do
+    [_, "prepare"] ->
+      before = sources.()
 
-    {log, status} =
-      System.cmd("mix", ["compile", "--force", "--warnings-as-errors"],
-        env: [{"MIX_BUILD_PATH", Path.expand(root)}],
-        stderr_to_stdout: true
+      {log, status} =
+        System.cmd("mix", ["compile", "--force", "--warnings-as-errors"],
+          env: [{"MIX_BUILD_PATH", Path.expand(root)}],
+          stderr_to_stdout: true
+        )
+
+      IO.write(:stderr, log)
+      if status != 0, do: System.halt(status)
+      if sources.() != before, do: fail.()
+      File.write!(receipt, stamp.(before))
+
+    [_, "build" | _] = args ->
+      load.()
+      apply(Ternlo.Tool, :main, [args])
+
+    [cwd, mode, "--out", out, project]
+    when mode in ["session", "worker-session"] and out != "" and project != "" ->
+      verify = load.()
+
+      apply(Ternlo.BuildSession, :run, [
+        Path.absname(project, cwd),
+        Path.absname(out, cwd),
+        verify,
+        mode
+      ])
+
+    _ ->
+      IO.puts(
+        :stderr,
+        "usage: ternlo-fast prepare | build [OPTIONS] PROJECT | session|worker-session --out DIR PROJECT"
       )
 
-    IO.write(:stderr, log)
-    if status != 0, do: System.halt(status)
-    if sources.() != before, do: fail.()
-    File.write!(receipt, stamp.(before))
-
-  [_, "build" | _] = args ->
-    load.()
-    apply(Ternlo.Tool, :main, [args])
-
-  [cwd, "session", "--out", out, project] when out != "" and project != "" ->
-    verify = load.()
-    apply(Ternlo.BuildSession, :run, [Path.absname(project, cwd), Path.absname(out, cwd), verify])
-
-  _ ->
-    IO.puts(
-      :stderr,
-      "usage: ternlo-fast prepare | build [OPTIONS] PROJECT | session --out DIR PROJECT"
-    )
-
-    System.halt(1)
+      throw(:invalid_preparation)
+  end
+catch
+  :invalid_preparation -> System.halt(1)
+  :session_failed -> System.halt(1)
 end

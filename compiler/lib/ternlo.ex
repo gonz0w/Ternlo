@@ -12,8 +12,8 @@ defmodule Ternlo do
     with {:ok, ir} <- lower(source), do: emit(ir, source)
   end
 
-  def emit(ir, source, cache \\ nil) do
-    with {:ok, beam} <- Ternlo.Backend.compile(ir, cache) do
+  def emit(ir, source, cache \\ nil, worker \\ nil) do
+    with {:ok, beam} <- Ternlo.Backend.compile(ir, cache, worker) do
       {:ok,
        %{name: ir.name, beam: beam, ir: ir, manifest: Ternlo.Manifest.build(source, ir, beam)}}
     end

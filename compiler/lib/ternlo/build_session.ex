@@ -1,14 +1,20 @@
 defmodule Ternlo.BuildSession do
   @moduledoc "One foreground compiler for a fixed project and output directory."
 
-  def run(project, out, verify) do
-    IO.puts("ready")
-    loop(["--out", out, project], verify, 100)
+  def run(project, out, verify, "worker-session") do
+    Ternlo.CodegenWorker.with_worker(fn worker -> start(project, out, verify, worker) end)
   end
 
-  defp loop(_, _, 0), do: :ok
+  def run(project, out, verify, "session"), do: start(project, out, verify, nil)
 
-  defp loop(args, verify, remaining) do
+  defp start(project, out, verify, worker) do
+    IO.puts("ready")
+    loop(["--out", out, project], verify, worker, 100)
+  end
+
+  defp loop(_, _, _, 0), do: :ok
+
+  defp loop(args, verify, worker, remaining) do
     case request("") do
       :quit ->
         :ok
@@ -16,9 +22,10 @@ defmodule Ternlo.BuildSession do
       :build ->
         verify.()
         # Never retain process-local checker state across requests.
-        result = Task.async(fn -> build(args) end) |> Task.await(:infinity)
+        result = Task.async(fn -> build(args, worker) end) |> Task.await(:infinity)
         IO.puts(result)
-        loop(args, verify, remaining - 1)
+        if worker && result == "error", do: throw(:session_failed)
+        loop(args, verify, worker, remaining - 1)
     end
   end
 
@@ -38,13 +45,13 @@ defmodule Ternlo.BuildSession do
 
       _ ->
         IO.puts(:stderr, "Expected build or quit followed by a newline")
-        System.halt(1)
+        throw(:session_failed)
     end
   end
 
-  defp build(args) do
+  defp build(args, worker) do
     Process.group_leader(self(), Process.whereis(:standard_error))
-    Mix.Tasks.Ternlo.Build.run(args)
+    Mix.Tasks.Ternlo.Build.build(args, worker)
     "ok"
   rescue
     e in [Mix.Error, File.Error, OptionParser.ParseError, ArgumentError] ->
