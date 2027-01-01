@@ -1,5 +1,7 @@
 # M20 performance scorecard
 
+See the [persistent build profile](../../M20-PROFILE.md) for five phases and the 3 ms repeat goal.
+
 See [resident compiler comparisons](../../M20-RESIDENT.md) for matched Ternlo, Elixir and Erlang build requests.
 
 See the [final comparison](../../M20-FINAL.md) for archived samples, results and offline verification.
