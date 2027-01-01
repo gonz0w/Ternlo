@@ -38,6 +38,18 @@ class FreshProfile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.account(bad, 200)
 
+    def test_archive(self):
+        data = p.score.read(p.score.DATA / "m20/fresh-profile.json")
+        doc = (p.score.DATA.parent / "M20-REPROFILE.md").read_text()
+        self.assertIn(p.report(data), doc)
+        for invalid in (dict(data, inputs={}), dict(data, revision="unknown")):
+            with self.assertRaises(ValueError):
+                p.report(invalid)
+        changed = copy.deepcopy(data)
+        changed["rows"][1][7][1][-1][0][-1] += 1
+        with self.assertRaises(ValueError):
+            p.report(changed)
+
     def test_target(self):
         self.assertEqual(p.render(self.rows).count("| met |"), 2)
         self.rows[0][5] = [3_000_000]*5
