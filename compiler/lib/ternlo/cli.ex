@@ -60,7 +60,17 @@ defmodule Ternlo.CLI do
     end
   end
 
+  def info(message) do
+    if Process.whereis(Mix.State), do: Mix.shell().info(message), else: IO.puts(message)
+  end
+
   def errors(errors, path) do
-    Enum.each(errors, &Mix.shell().error(Ternlo.Diagnostic.render(&1, path)))
+    Enum.each(errors, fn diagnostic ->
+      message = Ternlo.Diagnostic.render(diagnostic, path)
+
+      if Process.whereis(Mix.State),
+        do: Mix.shell().error(message),
+        else: IO.puts(:stderr, message)
+    end)
   end
 end

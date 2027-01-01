@@ -68,6 +68,7 @@ python3 -B ops/scorecard/test_compile_cost.py
 python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
 python3 -B test/tools/launcher.py
+python3 -B test/tools/fast_launcher.py
 python3 -B ops/scorecard/final.py
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
