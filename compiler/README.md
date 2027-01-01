@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See the [persistent build profile](M20-PROFILE.md) for five phases and the 3 ms repeat goal.
+
 See [resident compiler comparisons](M20-RESIDENT.md) for matched Ternlo, Elixir and Erlang build requests.
 
 See [reusable OTP workers](M20-WORKER.md) for serial code generation in an isolated VM.

@@ -47,6 +47,14 @@ class Profile(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.normalize(bad)
 
+    def test_archive(self):
+        data = p.score.read(p.score.DATA / "m20/resident-profile.json")
+        doc = (p.score.DATA.parent / "M20-PROFILE.md").read_text()
+        self.assertIn(p.report(data), doc)
+        for invalid in (dict(data, inputs={}), dict(data, revision="wrong")):
+            with self.assertRaises(ValueError):
+                p.report(invalid)
+
     def test_spans(self):
         spans = next(row[-1][0] for row in self.rows if row[2] == "probe")
         totals = p.phases(spans, 3_000_000)
