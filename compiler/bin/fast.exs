@@ -43,6 +43,23 @@ stamp = fn inputs ->
   :crypto.hash(:sha256, :erlang.term_to_binary({inputs, files.(files, ebin)}))
 end
 
+load = fn ->
+  verify = fn ->
+    try do
+      current = File.read!(receipt)
+      if current != stamp.(sources.()), do: fail.()
+      current
+    rescue
+      File.Error -> fail.()
+    end
+  end
+
+  initial = verify.()
+  true = Code.prepend_path(Path.expand(ebin))
+  :ok = Application.load(:ternlo)
+  fn -> if verify.() != initial, do: fail.() end
+end
+
 case System.argv() do
   [_, "prepare"] ->
     before = sources.()
@@ -59,17 +76,18 @@ case System.argv() do
     File.write!(receipt, stamp.(before))
 
   [_, "build" | _] = args ->
-    try do
-      if File.read!(receipt) != stamp.(sources.()), do: fail.()
-    rescue
-      File.Error -> fail.()
-    end
-
-    true = Code.prepend_path(Path.expand(ebin))
-    :ok = Application.load(:ternlo)
+    load.()
     apply(Ternlo.Tool, :main, [args])
 
+  [cwd, "session", "--out", out, project] when out != "" and project != "" ->
+    verify = load.()
+    apply(Ternlo.BuildSession, :run, [Path.absname(project, cwd), Path.absname(out, cwd), verify])
+
   _ ->
-    IO.puts(:stderr, "usage: ternlo-fast prepare | build [OPTIONS] PROJECT")
+    IO.puts(
+      :stderr,
+      "usage: ternlo-fast prepare | build [OPTIONS] PROJECT | session --out DIR PROJECT"
+    )
+
     System.halt(1)
 end
