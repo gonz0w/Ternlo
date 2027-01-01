@@ -45,13 +45,13 @@ def build(tmp, *, holdout=False):
     return out
 
 
-def schedule(builds):
+def schedule(builds, *, start_index=None):
     names = list(builds)
     for run in range(5):
         for shift in range(len(IDS)):
             guest = IDS[(shift + run) % len(IDS)]
             # Vary the first build even when the first guest rotates too.
-            first = (shift + 2 * run) % len(names)
+            first = (start_index(guest, run) if start_index else shift + 2 * run) % len(names)
             for name in names[first:] + names[:first]:
                 yield run, guest, builds[name], name
 
@@ -60,7 +60,8 @@ def collect(data, target, deadline):
     compare({"single": data}, target, deadline)
 
 
-def compare(builds, target, deadline, *, suite=score, experiment=None):
+def compare(builds, target, deadline, *, suite=score, experiment=None,
+            start_index=None):
     score.require(bool(builds), "empty campaign")
     directory = "/dev/shm/ternlo-score-" + secrets.token_hex(12)
     reports = {name: {"sessions": []} for name in builds}
@@ -69,7 +70,7 @@ def compare(builds, target, deadline, *, suite=score, experiment=None):
         if not all(healthy(i) for i in IDS):
             raise RuntimeError("unhealthy guest before start")
         try:
-            for run, guest, data, name in schedule(builds):
+            for run, guest, data, name in schedule(builds, start_index=start_index):
                 admit(deadline)
                 driver = "score_driver" if suite is score else "holdout_driver"
                 expr = (experiment.expression(name, guest, run) if experiment

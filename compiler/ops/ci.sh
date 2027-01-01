@@ -2,8 +2,49 @@
 # Clean build directories are necessary to detect extra files and compare inventories.
 set -eu
 cd "$(dirname "$0")/.."
-mkdir -p _build/m12
-out=$(mktemp -d "$PWD/_build/m12/ci.XXXXXX")
+# Only the fresh comparison directory belongs to this invocation.
+scratch() {
+  python3 -B - "$@" <<'PYTHON'
+import os, shutil, stat, sys, tempfile
+from pathlib import Path
+
+parent = Path.cwd() / "_build/m12"
+for path in (parent.parent, parent):
+    if len(sys.argv) == 1:
+        path.mkdir(exist_ok=True)
+    if not stat.S_ISDIR(path.lstat().st_mode):
+        raise SystemExit("Refusing redirected CI scratch")
+if len(sys.argv) == 1:
+    path = Path(tempfile.mkdtemp(prefix="ci.", dir=parent))
+    info = path.lstat()
+    print(f"{info.st_dev}:{info.st_ino}:{path}")
+else:
+    device, inode, name = sys.argv[1].split(":", 2)
+    path = Path(name)
+    info = path.lstat()
+    if (path.parent != parent or not path.name.startswith("ci.")
+            or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or (info.st_dev, info.st_ino) != (int(device), int(inode))
+            or os.path.lexists(path / ".hold") or not shutil.rmtree.avoids_symlink_attacks):
+        raise SystemExit(f"Review held or changed CI scratch: {path}")
+    shutil.rmtree(path)
+PYTHON
+}
+finish() {
+  status=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  if ! scratch "$identity"; then
+    [ "$status" -ne 0 ] || status=1
+  fi
+  exit "$status"
+}
+identity=$(scratch)
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+out=${identity#*:*:}
 root=../examples/rest-packages
 mix format --check-formatted
 python3 -B ops/hosts/test_maintenance.py
@@ -22,6 +63,9 @@ python3 -B ops/scorecard/test_drift.py
 python3 -B ops/scorecard/drift.py
 python3 -B ops/scorecard/test_final.py
 python3 -B ops/scorecard/test_final_report.py
+python3 -B ops/scorecard/test_reducer.py
+python3 -B ops/scorecard/test_compile_cost.py
+python3 -B test/tools/launcher.py
 python3 -B ops/scorecard/final.py
 mix compile --warnings-as-errors
 if [ -n "${TERNLO_WORKER_IMAGE:-}" ]; then
@@ -43,4 +87,4 @@ bin/ternlo release --verify "$root" "$out/release"
 cmp "$root/ternlo.lock" "$out/release/ebin/packages.lock"
 python3 test/tools/lsp.py --packages
 python3 test/tools/registry.py
-echo "Verified CI output $out"
+echo "Verified CI output"

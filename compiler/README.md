@@ -1,5 +1,9 @@
 # Ternlo bootstrap compiler
 
+See [CLI build times](M20-BUILDS.md) for the single-launch compiler and comparison with Elixir and Erlang.
+
+See [reducer inlining](M20-REDUCERS.md) for frozen and isolated persistent replay results.
+
 See [private predicate results](M20-PREDICATES.md) for the latest pure decision comparison and remaining gap.
 
 See the [M20 scorecard](M20-FINAL.md) for Ternlo, Elixir and Erlang results, isolated recovery and build costs.
