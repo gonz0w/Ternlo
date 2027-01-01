@@ -23,6 +23,14 @@ class Costs(unittest.TestCase):
         first[5] = [2_000_000]*2+[3_000_000]*3
         self.assertEqual(f.render(self.rows).count("| miss |"), 1)
 
+    def test_archive(self):
+        data = f.score.read(f.score.DATA / "m20/fresh.json")
+        doc = (f.score.DATA.parent / "M20-FRESHNESS.md").read_text()
+        self.assertIn(f.report(data), doc)
+        for invalid in (dict(data, inputs={}), dict(data, revisions={})):
+            with self.assertRaises(ValueError):
+                f.report(invalid)
+
     def test_invalid(self):
         for rows in (self.rows[:-1], self.rows[::-1]):
             with self.assertRaises(ValueError):
