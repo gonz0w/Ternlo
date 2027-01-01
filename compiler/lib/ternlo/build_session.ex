@@ -1,6 +1,26 @@
 defmodule Ternlo.BuildSession do
   @moduledoc "One foreground compiler for a fixed project and output directory."
 
+  def run(project, out, verify, "snapshot-session") do
+    Ternlo.CodegenWorker.with_worker(fn worker ->
+      # The worker has already compiled its script. Load even the modules
+      # the first request would otherwise resolve lazily from the checkout.
+      ebin = Application.app_dir(:ternlo, "ebin")
+      modules = Application.spec(:ternlo, :modules)
+      :ok = :code.ensure_modules_loaded(modules)
+
+      for mod <- modules do
+        path = Path.join(ebin, "#{mod}.beam")
+        ^path = List.to_string(:code.which(mod))
+      end
+
+      Ternlo.VM.pin_runtime(modules)
+      verify.()
+      true = Code.delete_path(ebin)
+      start(project, out, fn -> :ok end, worker)
+    end)
+  end
+
   def run(project, out, verify, "worker-session") do
     Ternlo.CodegenWorker.with_worker(fn worker -> start(project, out, verify, worker) end)
   end
