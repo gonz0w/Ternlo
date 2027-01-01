@@ -152,10 +152,10 @@ def report(data):
     return render(data["rows"])
 
 
-def campaign(tmp, timed):
+def compare(tmp, timed, revision, inject, decode, validate, summary):
     deadline = time.monotonic()+550 if timed else None
-    projects = {arm: checkout(tmp / arm, REVISION, deadline) for arm in ARMS}
-    instrument(projects["probe"])
+    projects = {arm: checkout(tmp / arm, revision, deadline) for arm in ARMS}
+    inject(projects["probe"])
     c.sources(tmp)
     sources = {(case, lang): (c.HERE if case == "sensor" else tmp) / (case+"."+lang)
                for case in c.CASES for lang in ("ternlo", "erl", "ex")}
@@ -178,28 +178,32 @@ def campaign(tmp, timed):
         if arm == "probe":
             saved = tmp / f"{i}-{case}.json"
             trace.rename(saved)
-            spans = normalize(score.read(saved))
+            spans = decode(score.read(saved))
             for record, elapsed in zip(spans, [costs[1]-costs[0], *costs[2]], strict=True):
-                phases(record, elapsed)
+                validate(record, elapsed)
         else:
             require(not trace.exists(), "unexpected instrumentation")
         rows.append([i, case, arm, *costs, spans])
     if timed:
         resident.power()
         require(time.monotonic() < deadline, "expired campaign")
-        data = dict(revision=REVISION, inputs=inputs, rows=rows)
-        report(data)
+        data = dict(revision=revision, inputs=inputs, rows=rows)
+        summary(data)
         return data
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def campaign(tmp, timed):
+    return compare(tmp, timed, REVISION, instrument, normalize, phases, report)
+
+
+def main(run, summary, filename, description):
+    parser = argparse.ArgumentParser(description=description)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report", action="store_true")
     mode.add_argument("--measure", type=Path)
     args = parser.parse_args()
     if args.report:
-        print(report(score.read(score.DATA / "m20/resident-profile.json")), end="")
+        print(summary(score.read(score.DATA / "m20" / filename)), end="")
         raise SystemExit
     for key in ("ERL_FLAGS", "ERL_AFLAGS", "ERL_ZFLAGS", "ERL_COMPILER_OPTIONS",
                 "ELIXIR_ERL_OPTIONS", "MIX_BUILD_PATH", "MIX_BUILD_ROOT", "MIX_ENV"):
@@ -207,8 +211,12 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         if args.measure:
             with args.measure.open("x") as fp:
-                json.dump(campaign(Path(directory), True), fp)
+                json.dump(run(Path(directory), True), fp)
                 fp.write("\n")
         else:
-            campaign(Path(directory), False)
+            run(Path(directory), False)
             print("Stock and profiled compiler checks passed")
+
+
+if __name__ == "__main__":
+    main(campaign, report, "resident-profile.json", __doc__)
