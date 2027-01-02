@@ -49,6 +49,10 @@ class Baseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 b.check(out, self.data["inputs"])
 
+    def test_archive(self):
+        data = b.json.loads(b.DATA.read_bytes())
+        self.assertIn(b.report(data), (b.ROOT / "compiler/M21-BASELINE.md").read_text())
+
     def test_memory(self):
         good = "  8388608  maximum resident set size\n"
         self.assertEqual(b.rss(good), 8388608)

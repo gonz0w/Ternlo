@@ -1,0 +1,168 @@
+{
+  "artifacts": {
+    "audit.capabilities.beam": "3d5a73d02b07e0fa7a59b47c826f8de364efb91d2d73243b27b661d18fbd8f9a",
+    "audit.capabilities.ternlo.json": "067f7846d0de6a4140b3891ad66173e1939467b24f91ff8d94dee65d9d79a15a",
+    "core.collections.beam": "a7cd98e7387477eb9ce6bd776cd9651dc10f149052b32f3cff6cdf3cde066581",
+    "core.collections.ternlo.json": "4e6dfe75925dd31d1a7d1ed54b1a9f6d6dc9b41168ac6aca28beb2b246949284",
+    "sensors.wire.beam": "189678f0bc302b2be1bd9386f527a631487ed4e17ed6d097c8fb3b77ce950594",
+    "sensors.wire.ternlo.json": "18397ad6d2c3c6b92e7f057d26083bb947560779080d86f790dc8ab04cd8e531"
+  },
+  "inputs": {
+    "audit": "e6766ca2921ed1f992001f59c9d6a884f9bb7ebe6f19176b41715189f13d7b84",
+    "collections": "bf6f4e571e3553745d8714ac267703efd73f22059b47d0bdc5c261948cf6f85d",
+    "decoder": "71bbacff3a0d18cec5f373e9b944695fe5cbcffc34b7fd91eccc10e7a3b7d8c1"
+  },
+  "iterations": 100,
+  "revision": "31cd90b45e21fd2d3570270c743c782c3426d486",
+  "rows": [
+    [
+      0,
+      "startup",
+      241255000,
+      91750400,
+      null
+    ],
+    [
+      0,
+      "lex",
+      285818459,
+      110608384,
+      48457375
+    ],
+    [
+      0,
+      "clean",
+      2485103750,
+      193380352,
+      null
+    ],
+    [
+      0,
+      "warm",
+      424918709,
+      97320960,
+      null
+    ],
+    [
+      1,
+      "clean",
+      2450529209,
+      205455360,
+      null
+    ],
+    [
+      1,
+      "warm",
+      446500833,
+      97402880,
+      null
+    ],
+    [
+      1,
+      "lex",
+      296835041,
+      103448576,
+      49367583
+    ],
+    [
+      1,
+      "startup",
+      250290833,
+      91553792,
+      null
+    ],
+    [
+      2,
+      "lex",
+      324216708,
+      110215168,
+      66831750
+    ],
+    [
+      2,
+      "clean",
+      2460614375,
+      207044608,
+      null
+    ],
+    [
+      2,
+      "warm",
+      434348334,
+      96944128,
+      null
+    ],
+    [
+      2,
+      "startup",
+      230535167,
+      93798400,
+      null
+    ],
+    [
+      3,
+      "startup",
+      234847375,
+      95027200,
+      null
+    ],
+    [
+      3,
+      "clean",
+      2413993625,
+      205783040,
+      null
+    ],
+    [
+      3,
+      "warm",
+      418923208,
+      96354304,
+      null
+    ],
+    [
+      3,
+      "lex",
+      326115625,
+      102432768,
+      74939709
+    ],
+    [
+      4,
+      "startup",
+      231335458,
+      91226112,
+      null
+    ],
+    [
+      4,
+      "lex",
+      284030625,
+      103596032,
+      49016458
+    ],
+    [
+      4,
+      "clean",
+      2472192709,
+      206307328,
+      null
+    ],
+    [
+      4,
+      "warm",
+      458596542,
+      95305728,
+      null
+    ]
+  ],
+  "tools": {
+    "arch": "arm64",
+    "elixir": "1.20.4",
+    "erts": "17.0.5",
+    "macOS": "27.4",
+    "mix": "1.20.4",
+    "otp": "29.0.5",
+    "python": "3.14.7"
+  }
+}
