@@ -60,8 +60,8 @@ def spread(values, divisor, digits):
     return f"{mid} [{low}, {high}]"
 
 
-def report(data):
-    require(data["revision"] == REVISION and data["iterations"] == BATCH, "wrong protocol")
+def report(data, revision=REVISION):
+    require(data["revision"] == revision and data["iterations"] == BATCH, "wrong protocol")
     require(data["inputs"] == inputs(ROOT), "fixture drift")
     hashes = data["artifacts"]
     require(set(hashes) == OUTPUTS and all(re.fullmatch("[0-9a-f]{64}", v)
@@ -134,14 +134,20 @@ def power():
             "AC power required")
 
 
-def campaign(tmp, timed):
+def campaign(tmp, timed, *, candidate=None):
     deadline = time.monotonic()+550
     if timed:
         require(platform.system() == "Darwin", "requires macOS time -l")
         power()
     paths = ["compiler/"+p for p in ("lib", "src", "priv", "bin", "mix.exs",
                                      "ops/self_hosting/lexer.sha256")]
-    archive, _, _ = run(["git", "archive", "--format=tar", REVISION, *paths,
+    revision = candidate or REVISION
+    if candidate:
+        paths.extend("compiler/ops/self_hosting/"+name+".ternlo"
+                     for name in ("literals", "scanner", "spans", "utf8", "words"))
+        baseline = json.loads(DATA.read_bytes())
+        report(baseline)
+    archive, _, _ = run(["git", "archive", "--format=tar", revision, *paths,
                          *(path for path, _ in FILES.values())], ROOT, deadline)
     (tmp / "source.tar").write_bytes(archive)
     run(["tar", "-xf", "source.tar"], tmp, deadline)
@@ -158,11 +164,13 @@ def campaign(tmp, timed):
 
     def probe(mode):
         return ["mix", "run", "--no-compile", "--no-start", HERE / "bootstrap.exs",
-                mode, str(BATCH if timed else 0), corpus, pins]
+                mode, str(BATCH if timed else 0), corpus, pins, "ternlo" if candidate else "elixir"]
 
     versions, _, _ = run(probe("versions"), project, deadline, build=control)
     tools = dict(json.loads(versions), macOS=platform.mac_ver()[0], arch=platform.machine(),
                  python=platform.python_version())
+    if candidate:
+        require(tools == baseline["tools"], "baseline tool mismatch")
     rows, artifacts = [], None
     for i, mode in schedule():
         if not timed and i:
@@ -180,9 +188,12 @@ def campaign(tmp, timed):
                     "unexpected bootstrap state")
             out = tmp / f"{mode}-{i}"
             require(not out.exists(), "existing output")
-            _, wall, peak = run([project / "bin/ternlo", "build", "--out", out, corpus],
+            flags = ["--lexer", "ternlo"] if candidate else []
+            _, wall, peak = run([project / "bin/ternlo", "build", *flags, "--out", out, corpus],
                                 project, deadline, build=build, measure=timed)
             current = check(out, identity)
+            if candidate:
+                require(current == baseline["artifacts"], "baseline artifact mismatch")
             if artifacts is None:
                 artifacts = current
             require(artifacts == current, "output drift")
@@ -194,9 +205,11 @@ def campaign(tmp, timed):
     if timed:
         power()
         require(time.monotonic() < deadline, "campaign expired")
-        data = dict(revision=REVISION, iterations=BATCH, tools=tools, inputs=identity,
+        data = dict(revision=revision, iterations=BATCH, tools=tools, inputs=identity,
                     artifacts=artifacts, rows=rows)
-        report(data)
+        if candidate:
+            data["lexer"] = "ternlo"
+        report(data, revision)
         return data
 
 

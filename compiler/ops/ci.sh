@@ -56,6 +56,7 @@ python3 -B ops/hosts/saga_check.py
 python3 -B ops/hosts/test_warehouse_check.py
 python3 -B ops/hosts/warehouse_check.py
 python3 -B ops/self_hosting/test_bootstrap.py
+python3 -B ops/self_hosting/test_integration.py
 python3 -B ops/scorecard/test_score.py
 python3 -B ops/scorecard/test_campaign.py
 python3 -B ops/scorecard/campaign.py
