@@ -1,0 +1,18 @@
+module probe
+
+pub pure fn result(n: Int) -> Int {
+    let next = n + 1
+    if next > 0 {
+        100 / next
+    } else {
+        1 / n
+    }
+}
+
+pub pure fn fault(n: Int) -> Int {
+    100 / (n + 1)
+}
+
+pub pure fn half(n: Int) -> Int {
+    n / 2
+}

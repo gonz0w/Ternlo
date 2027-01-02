@@ -131,3 +131,6 @@ jobs:
       - run: sh ops/ci.sh
       - run: bin/ternlo release ../examples/rest-packages _build/m12/green
       - run: python3 ops/container.py --test
+      - name: Verify the Lean model and compare both frontends
+        working-directory: .
+        run: sh verification/release.sh

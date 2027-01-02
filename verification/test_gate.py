@@ -1,0 +1,50 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+class Gate(unittest.TestCase):
+    def test_workflow(self):
+        workflow = (HERE.parent / ".github/workflows/ternlo.yml").read_text()
+        release = workflow.split("\n  release:\n")[1]
+        self.assertIn("run: sh verification/release.sh", release)
+        self.assertIn("timeout-minutes: 25", release)
+
+    def test_missing_input(self):
+        import gate
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                gate.record(Path(tmp))
+
+    def test_rejections(self):
+        for name, body, reason in [
+            ("placeholder", "theorem witness : True := by sorry", "sorry"),
+            ("assumption", "axiom extra : True\ntheorem witness : True := extra", "extra"),
+            ("indirect", "axiom extra : True\ntheorem bridge : True := extra\ntheorem witness : True := bridge", "extra"),
+            ("absent", "theorem other : True := trivial", "witness"),
+            ("changed goal", "theorem witness : 1 = 1 := rfl", "mismatch"),
+            ("stale", "theorem witness : True := trivial", "stale"),
+            ("valid", "theorem witness : True := trivial", None),
+        ]:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "Core.lean").write_text(body + "\n")
+                (root / "Contract.lean").write_text("import Core\nexample : True := witness\n")
+                (root / "Examples.lean").write_text("import Core\n")
+                (root / "lean-toolchain").write_text("fixture")
+                (root / "probe.ternlo").write_text("fixture")
+                import gate
+                gate.record(root)
+                if name == "stale":
+                    (root / "Core.lean").write_text(body + "\n-- changed\n")
+                if reason:
+                    with self.assertRaisesRegex(RuntimeError, reason):
+                        gate.check(root, ["witness"])
+                else:
+                    gate.check(root, ["witness"])
+
+
+if __name__ == "__main__":
+    unittest.main()
