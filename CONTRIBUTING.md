@@ -4,6 +4,8 @@ Read the [project policy](PROJECT.md) and [working instructions](AGENTS.md). Fin
 
 ## Find the change
 
+Use the [task index](docs/tasks.md) to follow a diagnostic into the compiler or find a focused probe before editing.
+
 | Question | Start in the full checkout | Focused evidence |
 | --- | --- | --- |
 | What syntax or types are accepted? | `design/`, `compiler/lib/`, `fixtures/v1/` | Positive and rejected fixtures, diagnostics, corresponding tests in `compiler/test/` |
