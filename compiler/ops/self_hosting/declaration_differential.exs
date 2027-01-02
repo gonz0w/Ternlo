@@ -1,6 +1,17 @@
 defmodule Ternlo.DeclarationDifferential do
-  @moduledoc "Compare declaration structure without descending into expressions."
-  alias Ternlo.{BootstrapLexer, Diagnostic, Layout, Lexer, Node, Parser, Project, Token}
+  @moduledoc "Compare complete syntax trees and ordered diagnostics."
+  alias Ternlo.{
+    BootstrapLexer,
+    Diagnostic,
+    Layout,
+    Lexer,
+    Node,
+    Parser,
+    Project,
+    TextLiteral,
+    Token
+  }
+
   @root Path.join(__DIR__, "frontend")
 
   def verify!(outcome, sources) do
@@ -9,18 +20,22 @@ defmodule Ternlo.DeclarationDifferential do
     scanned =
       BootstrapLexer.with_lexer("ternlo", fn ->
         true = is_port(BootstrapLexer.active())
-        Enum.map(sources, &BootstrapLexer.scan(&1, origin))
+
+        for source <- sources do
+          {:ok, physical} = BootstrapLexer.scan(source, origin)
+          {physical, chunks(physical, %{})}
+        end
       end)
 
     streams =
-      Enum.zip_with(sources, scanned, fn source, {:ok, physical} ->
+      Enum.zip_with(sources, scanned, fn source, {physical, parts} ->
         {:ok, ^physical} = Lexer.scan(source, origin)
         logical = Layout.logical(physical)
 
         expected =
           case Parser.parse(logical) do
             {:ok, tree} when outcome == :ok ->
-              {:ok, project(tree)}
+              {:ok, tree}
 
             {:error, errors} when outcome == :error ->
               {:error, errors}
@@ -29,7 +44,7 @@ defmodule Ternlo.DeclarationDifferential do
               raise "unexpected reference for #{inspect(String.slice(source, 0, 80))}: #{inspect(other, limit: 15)}"
           end
 
-        {physical, logical, expected}
+        {physical, logical, parts, expected}
       end)
 
     files =
@@ -39,17 +54,23 @@ defmodule Ternlo.DeclarationDifferential do
     {:ok, modules} = Project.compile(entries)
 
     inputs =
-      for {physical, logical, _} <- streams do
-        {rows(physical), rows(logical)}
+      for {physical, logical, parts, _} <- streams do
+        {rows(physical), rows(logical), parts}
       end
 
     {out, status} =
       Ternlo.VM.execute(modules, inputs, """
       Tokens = fun(Rows) -> [{'Token',K,T,A,B,L,C} || {K,T,A,B,L,C} <- Rows] end,
-      Run = fun({Physical, Logical}) ->
+      Part = fun
+        ({0,Text}) -> {'Plain',Text};
+        ({1,Rows}) -> {'Embedded',Tokens(Rows)};
+        ({2,K,M,A,B,L,C}) -> {'Broken',{'Problem',K,M,A,B,L,C}}
+      end,
+      Run = fun({Physical, Logical, Chunks}) ->
+        Parts = maps:map(fun(_, Xs) -> lists:map(Part, Xs) end, Chunks),
         Direct = Tokens(Logical),
         Direct = 'frontend.layout':logical(Tokens(Physical)),
-        'frontend.declarations':parse(Direct)
+        'frontend.declarations':parse(Direct, Parts)
       end,
       io:put_chars(base64:encode(term_to_binary(lists:map(Run, Input)))),
       halt().
@@ -59,15 +80,61 @@ defmodule Ternlo.DeclarationDifferential do
     actual = out |> Base.decode64!() |> :erlang.binary_to_term([:safe])
     true = length(actual) == length(streams)
 
-    Enum.zip_with(Enum.with_index(streams, 1), actual, fn {{_, _, expected}, index}, result ->
+    Enum.zip_with(Enum.with_index(streams, 1), actual, fn {{_, _, _, expected}, index}, result ->
       compare!("{#{outcome}, #{index}}", expected, decode(result))
     end)
   end
 
   def compare!(id, expected, candidate) do
     if expected !== candidate do
-      raise "declaration mismatch in #{id}: #{inspect(expected, limit: 80)} vs #{inspect(candidate, limit: 80)}"
+      raise "declaration mismatch in #{id} at " <> difference(expected, candidate, "root")
     end
+  end
+
+  # Only descend on failure. Large trees often share many identical declarations.
+  defp difference({tag, a}, {tag, b}, path), do: difference(a, b, path <> ".#{tag}")
+
+  defp difference(a, b, path) when is_map(a) and is_map(b) do
+    keys = Enum.sort(Enum.uniq(Map.keys(a) ++ Map.keys(b)))
+    key = Enum.find(keys, &(Map.fetch(a, &1) !== Map.fetch(b, &1)))
+    difference(Map.get(a, key, :absent), Map.get(b, key, :absent), path <> ".#{key}")
+  end
+
+  defp difference(a, b, path) when is_list(a) and is_list(b), do: differing_item(a, b, path, 0)
+  defp difference(a, b, path), do: "#{path}: #{inspect(a, limit: 6)} vs #{inspect(b, limit: 6)}"
+
+  defp differing_item([x | xs], [x | ys], path, i), do: differing_item(xs, ys, path, i + 1)
+  defp differing_item([a | _], [b | _], path, i), do: difference(a, b, "#{path}[#{i}]")
+  defp differing_item(_, _, path, i), do: "#{path}[#{i}]: different list lengths"
+
+  # Share only the lexical split and unescaping. Never feed an Elixir expression
+  # tree to the candidate. Preserve the original byte and scalar origins.
+  defp chunks(tokens, acc) do
+    Enum.reduce(tokens, acc, fn
+      %Token{kind: kind} = token, known when kind in [:multi, :interpolated] ->
+        {_, parts} = TextLiteral.read(token.text, token)
+
+        {entries, nested} =
+          Enum.map_reduce(parts, known, fn
+            {:text, text}, seen ->
+              {{0, TextLiteral.decode(text)}, seen}
+
+            {:expr, index, source}, seen ->
+              origin = Lexer.position(token, binary_part(token.text, 0, index))
+              result = BootstrapLexer.scan(source, origin)
+              ^result = Lexer.scan(source, origin)
+
+              case result do
+                {:ok, inner} -> {{1, rows(inner)}, chunks(inner, seen)}
+                {:error, [e]} -> {{2, e.code, e.message, e.start, e.stop, e.line, e.column}, seen}
+              end
+          end)
+
+        Map.put(nested, token.start, entries)
+
+      _, known ->
+        known
+    end)
   end
 
   defp rows(tokens) do
@@ -103,44 +170,4 @@ defmodule Ternlo.DeclarationDifferential do
   defp unpack({:Flag, x}) when is_boolean(x), do: x
   defp unpack({:Number, x}) when is_integer(x), do: x
   defp unpack({:Label, x}) when is_binary(x), do: x
-  defp unpack({:Hole, a, b}), do: {:deferred, a, b}
-
-  def project(%Node{kind: k, fields: fields} = node) do
-    mapped =
-      Map.new(fields, fn {key, value} ->
-        # The synthetic async wrapper begins before the function name.
-        child =
-          if k == :function and key == :body and value != nil and value.start < fields.name.start do
-            project(value)
-          else
-            field(k, key, value)
-          end
-
-        {key, child}
-      end)
-
-    %{node | fields: mapped}
-  end
-
-  def project(xs) when is_list(xs), do: Enum.map(xs, &project/1)
-  def project(x), do: x
-
-  defp field(:attribute, :args, args), do: Enum.map(args, &hole/1)
-
-  defp field(k, :body, %Node{} = b) when k in [:function, :handler, :persistent, :lambda] do
-    hole(b)
-  end
-
-  defp field(k, key, %Node{} = x)
-       when {k, key} in [
-              {:parameter, :default},
-              {:constant, :value},
-              {:actor, :initial},
-              {:persistent, :initial},
-              {:child, :init}
-            ],
-       do: hole(x)
-
-  defp field(_, _, x), do: project(x)
-  defp hole(x), do: {:deferred, x.start, x.stop}
 end

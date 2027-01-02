@@ -1,6 +1,6 @@
 # Ternlo bootstrap compiler
 
-[Parse declarations and type signatures](M22-DECLARATIONS.md) and compare syntax trees with Elixir.
+[Parse declarations, expressions and patterns](M22-DECLARATIONS.md) and compare syntax trees with Elixir.
 
 [Compare logical line layout](M22-LAYOUT.md) in Ternlo and Elixir before parsing.
 
