@@ -77,6 +77,24 @@ defmodule Ternlo.Workspace do
     end
   end
 
+  @doc "Index already checked project entries without loading sources again."
+  def checked_index(root, entries) do
+    sources = Map.new(entries, &{&1.path, &1.source})
+
+    index = %{
+      root: root,
+      sources: sources,
+      defs: %{},
+      uses: %{},
+      imports: %{},
+      modules: %{},
+      calls: %{},
+      declarations: %{}
+    }
+
+    Enum.reduce(entries, index, &index_file/2)
+  end
+
   defp libraries(index) do
     ops = Ternlo.Stdlib.operations(index.queries)
 
@@ -158,10 +176,21 @@ defmodule Ternlo.Workspace do
       limit: byte_size(source)
     }
 
+    # Lowered actor adapters and interface helpers reuse unrelated source spans.
+    # The query API only promises definitions present in the physical source.
+    declared =
+      if Map.has_key?(index, :declarations) do
+        for %{kind: kind, fields: %{name: %Ternlo.Token{} = t}} <- raw.fields.items,
+            into: MapSet.new(),
+            do: {kind, t.start, t.text}
+      end
+
     Enum.reduce(checked.tree.fields.items, index, fn item, i ->
       f = item.fields
 
-      if String.starts_with?(f.name.text, "$") do
+      if String.starts_with?(f.name.text, "$") or
+           (declared != nil and
+              not MapSet.member?(declared, {item.kind, f.name.start, f.name.text})) do
         i
       else
         key = mod <> "." <> f.name.text
@@ -184,7 +213,12 @@ defmodule Ternlo.Workspace do
         }
 
         i = define(i, key, d)
-        c = %{ctx | limit: item.stop}
+        c = Map.put(%{ctx | limit: item.stop}, :owner, key)
+
+        i =
+          if Map.has_key?(i, :declarations),
+            do: put_in(i, [:declarations, key], {item, checked.table}),
+            else: i
 
         if item.kind == :function do
           sig = checked.functions[f.name.text]
@@ -286,6 +320,15 @@ defmodule Ternlo.Workspace do
       end)
 
     walk(f.body, c, i)
+  end
+
+  defp walk(
+         %Node{kind: k, fields: %{target: %{kind: :reference, fields: %{token: t}}} = f},
+         c,
+         %{calls: _} = i
+       )
+       when k in [:call, :pipeline] do
+    walk(Map.values(f), c, put_in(i, [:calls, {c.path, t.start}], c.owner))
   end
 
   defp walk(%Node{kind: :reference, fields: %{token: t}}, c, i),
