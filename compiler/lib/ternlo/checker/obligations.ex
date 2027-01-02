@@ -98,7 +98,10 @@ defmodule Ternlo.Checker.Obligations do
         discharged(pending)
         pending
 
-      k when k in [:list, :cons, :tuple, :map, :set] ->
+      :tuple ->
+        transfer(f.items, pending, ctx, fn _, _, _ -> :ok end)
+
+      k when k in [:list, :cons, :map, :set] ->
         if pending?(ctx, node), do: fail(node, "E3001", "handle Results before collecting them")
         Enum.reduce(f.items, pending, &walk(&1, &2, ctx))
 
@@ -208,30 +211,36 @@ defmodule Ternlo.Checker.Obligations do
           walk(target, pending, ctx)
       end
 
-    # A later argument may propagate an error before the call happens.
-    # Hold temporary obligations until every argument has been evaluated.
+    transfer(args, pending, ctx, fn arg, value, index ->
+      if arg.kind == :named and arg.fields.name.text == "..",
+        do: fail(value, "E3001", "cannot overwrite pending Results")
+
+      if (sig != nil and (sig.generic != [] or variables(Enum.at(sig.args, index)) != [])) or
+           (is_nil(sig) and not Map.has_key?(ctx.table.ctors, name) and
+              not Map.has_key?(ctx.table.records, name)) do
+        fail(
+          value,
+          "E3001",
+          "cannot pass a pending Result into an unconstrained generic parameter"
+        )
+      end
+    end)
+  end
+
+  # Evaluate fields and arguments in written order. Keep each completed
+  # pending value live until the whole tuple, record or call takes ownership.
+  defp transfer(args, pending, ctx, validate) do
     {remaining, held} =
       Enum.with_index(args)
       |> Enum.reduce({pending, []}, fn {arg, index}, {acc, held} ->
         value = if arg.kind == :named, do: arg.fields.value, else: arg
 
-        if arg.kind == :named and arg.fields.name.text == ".." and pending?(ctx, value),
-          do: fail(value, "E3001", "cannot overwrite pending Results")
-
-        if pending?(ctx, value) and
-             ((sig != nil and (sig.generic != [] or variables(Enum.at(sig.args, index)) != [])) or
-                (is_nil(sig) and not Map.has_key?(ctx.table.ctors, name) and
-                   not Map.has_key?(ctx.table.records, name))) do
-          fail(
-            value,
-            "E3001",
-            "cannot pass a pending Result into an unconstrained generic parameter"
-          )
-        end
+        pending_value = pending?(ctx, value)
+        if pending_value, do: validate.(arg, value, index)
 
         acc = walk(value, acc, ctx)
 
-        if pending?(ctx, value) do
+        if pending_value do
           key = {:argument, value.start}
           {Map.put(acc, key, value), [key | held]}
         else

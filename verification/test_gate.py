@@ -21,6 +21,13 @@ class Gate(unittest.TestCase):
             "Safety.covered", "Safety.uncovered", "Safety.matching",
         })
 
+    def test_transfer_gate(self):
+        import gate
+        self.assertIn("Transfers.lean", gate.INPUTS)
+        self.assertEqual(set(gate.TRANSFERS), {
+            "Results.conserved", "Authority.pureSilent", "Authority.authorized",
+        })
+
     def test_missing_input(self):
         import gate
         with tempfile.TemporaryDirectory() as tmp:
