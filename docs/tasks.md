@@ -4,6 +4,7 @@ Use this index with the development preview in your checkout. For an application
 
 | I want to… | Start here | Runs application code? |
 | --- | --- | --- |
+| Connect a coding agent over local MCP | [Start the read-only server](mcp.md) | No |
 | Find callers, Result obligations, permissions or actor messages | [Query a checked symbol](analysis.md#query-a-checked-symbol) | No |
 | Check a multi-file edit or find affected tests | [Preview edits](analysis.md#preview-edits-and-find-affected-tests) | No |
 | Diagnose a typo or inspect an editor suggestion | [REST quick fix](#rest-quick-fix) | No |

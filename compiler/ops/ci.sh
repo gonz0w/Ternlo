@@ -83,6 +83,8 @@ python3 -B ops/scorecard/build_phases.py
 python3 -B test/tools/bootstrap_lexer.py
 python3 -B test/tools/launcher.py
 python3 -B test/tools/fast_launcher.py
+bin/ternlo-fast prepare
+python3 -B test/tools/mcp.py
 python3 -B test/tools/freshness.py
 python3 -B test/tools/session.py
 python3 -B test/tools/worker_session.py
