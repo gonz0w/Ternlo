@@ -46,6 +46,8 @@ Check the [negotiated protocol](https://modelcontextprotocol.io/specification/20
 
 The proposed parameter breaks a call. Expect `isError: true`, E1003 under `added`, and a suggestion for `web.tests.strict_json`. No source changed. Requery and recalculate ranges after a stale response. Impact is partial. Keep the full test and review gates.
 
+For a smaller response, call [ternlo_context](analysis.md#build-a-bounded-context) with `{"subject":"web.validation.reading","task":"test","budget":700}`. Repeat with the returned `next` value as `cursor` to see omitted entries.
+
 ## Session limits and fallback
 
 - One active call, 30 seconds per call. Send `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}` to abandon an outstanding call. Ignore a late reply. Closing stdin stops the session and cancels outstanding work.
