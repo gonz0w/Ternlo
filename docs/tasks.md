@@ -75,6 +75,10 @@ python3 -B ops/hosts/debug_probe.py
 
 Expect `DAP passed` and a stop count. In [VS Code](../editors/vscode/README.md#debug-ternlo-tests), set a breakpoint on a function declaration before launch. If it stays inactive, check the configured launcher supports `debug` and the tests call that function. Live service attachment is unavailable.
 
+## Score a benchmark answer
+
+Use [TernloBench v1](ternlobench.md) from the repository root to score a recovery step or diagnostic code with Python. This local preview accepts answer data only and runs no application.
+
 ## Register a task
 
 Add a searchable task heading and keep its anchor stable. Link the authoritative reference and a working fixture or probe. State maturity, required versions, working directory, permissions, execution effects, expected output and recovery. Check the example from both entry points in a fresh checkout. Keep proposals in GitHub until the behavior ships.
