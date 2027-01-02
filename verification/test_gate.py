@@ -12,6 +12,15 @@ class Gate(unittest.TestCase):
         self.assertIn("run: sh verification/release.sh", release)
         self.assertIn("timeout-minutes: 25", release)
 
+    def test_safety_gate(self):
+        import gate
+        self.assertIn("Safety.lean", gate.INPUTS)
+        self.assertIn("check_cases.exs", gate.INPUTS)
+        self.assertEqual(set(gate.SAFETY), {
+            "Safety.progress", "Safety.preservation", "Safety.lookup",
+            "Safety.covered", "Safety.uncovered", "Safety.matching",
+        })
+
     def test_missing_input(self):
         import gate
         with tempfile.TemporaryDirectory() as tmp:
@@ -36,6 +45,8 @@ class Gate(unittest.TestCase):
                 (root / "lean-toolchain").write_text("fixture")
                 (root / "probe.ternlo").write_text("fixture")
                 import gate
+                for filename in gate.INPUTS:
+                    (root / filename).touch()
                 gate.record(root)
                 if name == "stale":
                     (root / "Core.lean").write_text(body + "\n-- changed\n")
