@@ -8,7 +8,8 @@ compiler = Path(__file__).resolve().parents[2]
 root = compiler.parent / ("examples/rest-packages" if "--packages" in sys.argv else "examples/rest")
 app = root / "src/app.ternlo"
 text = app.read_text()
-proc = subprocess.Popen([compiler / "bin/ternlo", "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+selection = ["--frontend", "ternlo"] if "--frontend" in sys.argv else []
+proc = subprocess.Popen([compiler / "bin/ternlo", "lsp", *selection], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 document = {"uri": app.as_uri()}
 sequence = 0
 diagnostics = {}
@@ -89,7 +90,12 @@ try:
     unicode_src=unicode_src.replace('let label_emoji = "🌿"', 'let label_emoji = ("🌿", missing_value)')
     change(unicode_src,5)
     assert diagnostics[app.as_uri()][0]["range"]["start"]==pos(unicode_src,"missing_value")
-    change(text,6)
+    syntax = text.replace("let inserted = sql.store", 'let probe = ("🌿", 1 + )\n    let inserted = sql.store')
+    change(syntax,6)
+    failure = diagnostics[app.as_uri()][0]
+    assert failure["code"] == "P1003", failure
+    assert failure["range"]["start"] == pos(syntax, "1 + )", 4), failure
+    change(text,7)
     assert diagnostics[app.as_uri()]==[]
     rpc("textDocument/didClose",{"textDocument":document},True)
     rpc("shutdown",{})

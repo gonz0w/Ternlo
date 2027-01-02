@@ -261,7 +261,7 @@ defmodule Ternlo.Editor do
   end
 
   defp semantic(i, path, text) do
-    case Ternlo.Lexer.scan(text) do
+    case Ternlo.BootstrapLexer.scan(text) do
       {:ok, ts} ->
         {items, _} =
           Enum.map_reduce(ts, {0, 0, 0, 0}, fn t, {line, col, previous_x, offset} = acc ->

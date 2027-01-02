@@ -1,10 +1,10 @@
 defmodule Ternlo.Formatter do
   @moduledoc "Token-preserving formatting. Refuse a change that affects logical layout."
-  alias Ternlo.{Lexer, Layout, Node}
+  alias Ternlo.{BootstrapLexer, Frontend, Node}
 
   def format(source) do
     with {:ok, tree} <- Ternlo.parse(source),
-         {:ok, tokens} <- Lexer.scan(source) do
+         {:ok, tokens} <- BootstrapLexer.scan(source) do
       marks = operators(tree, %{})
 
       result =
@@ -41,7 +41,7 @@ defmodule Ternlo.Formatter do
         |> String.trim()
         |> Kernel.<>("\n")
 
-      with {:ok, after_tokens} <- Lexer.scan(result),
+      with {:ok, after_tokens} <- BootstrapLexer.scan(result),
            true <- fingerprint(tokens) == fingerprint(after_tokens),
            {:ok, _} <- Ternlo.parse(result) do
         {:ok, result}
@@ -61,7 +61,9 @@ defmodule Ternlo.Formatter do
 
   defp fingerprint(tokens) do
     shape = fn t -> {t.kind, t.text} end
-    {Enum.map(Layout.logical(tokens), shape), for(t <- tokens, t.kind != :newline, do: shape.(t))}
+
+    {Enum.map(Frontend.logical(tokens), shape),
+     for(t <- tokens, t.kind != :newline, do: shape.(t))}
   end
 
   defp operators(%Node{kind: k, fields: f}, acc) do

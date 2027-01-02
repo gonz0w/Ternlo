@@ -5,6 +5,8 @@ defmodule Ternlo.LSP do
   def run do
     :io.setopts(:standard_io, encoding: :latin1)
     loop(%{buffers: %{}, root: nil, indexes: %{}, valid: %{}, published: %{}, shutdown: false})
+  catch
+    {:lsp_exit, status} -> {:exit_status, status}
   end
 
   defp loop(s) do
@@ -67,6 +69,9 @@ defmodule Ternlo.LSP do
     if Map.has_key?(r, "id"), do: send_message(%{id: r["id"], result: value})
     s
   rescue
+    e in Ternlo.FrontendError ->
+      reraise e, __STACKTRACE__
+
     _ ->
       if r["id"], do: send_error(r["id"], -32603, "Ternlo could not process this document")
       s
@@ -98,7 +103,7 @@ defmodule Ternlo.LSP do
     {%{serverInfo: %{name: "Ternlo"}, capabilities: caps}, %{s | root: root}}
   end
 
-  defp handle("exit", _, s), do: System.halt(if(s.shutdown, do: 0, else: 1))
+  defp handle("exit", _, s), do: throw({:lsp_exit, if(s.shutdown, do: 0, else: 1)})
   defp handle("shutdown", _, s), do: {nil, %{s | shutdown: true}}
   defp handle(_, _, %{shutdown: true}), do: throw({:rpc, -32600, "Server is shutting down"})
 
@@ -189,6 +194,7 @@ defmodule Ternlo.LSP do
   defp analyze(root, buffers) do
     Workspace.analyze(root, buffers)
   rescue
+    e in Ternlo.FrontendError -> reraise e, __STACKTRACE__
     _ -> :invalid
   end
 end

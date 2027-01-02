@@ -12,6 +12,16 @@ class Gate(unittest.TestCase):
         self.assertIn("run: sh verification/release.sh", release)
         self.assertIn("timeout-minutes: 25", release)
 
+    def test_probe_uses_both_lexers_and_full_frontend(self):
+        import gate
+        from unittest.mock import patch
+        with patch("builtins.print"), patch.object(gate.subprocess, "run") as build, \
+                patch.object(gate.subprocess, "check_output", return_value="example"):
+            gate.compare("example")
+        choices = [call.args[0][2:4] for call in build.call_args_list]
+        self.assertEqual(choices, [["--lexer", "elixir"], ["--lexer", "ternlo"],
+                                   ["--frontend", "ternlo"]])
+
     def test_safety_gate(self):
         import gate
         self.assertIn("Safety.lean", gate.INPUTS)

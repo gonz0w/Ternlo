@@ -2,6 +2,14 @@ defmodule Ternlo.CheckReport do
   @moduledoc "Version 1 machine diagnostics from the same offline checks as the CLI."
   alias Ternlo.{CLI, Editor, Help}
 
+  def check(path, mode) do
+    Ternlo.BootstrapLexer.with_frontend(mode, fn -> check(path) end)
+  rescue
+    error in Ternlo.FrontendError ->
+      IO.puts(:stderr, Exception.message(error))
+      unavailable()
+  end
+
   def check(path) do
     path = Path.expand(path)
     root = if File.dir?(path), do: path, else: Path.dirname(path)
@@ -14,17 +22,20 @@ defmodule Ternlo.CheckReport do
         report(1, diagnostics(root, file, source, ds))
     end
   rescue
-    _ in [Mix.Error, File.Error, ArgumentError] ->
-      report(2, [
-        %{
-          code: "input_unavailable",
-          phase: "input",
-          severity: "error",
-          path: nil,
-          range: nil,
-          message: "Check the input and offline approvals."
-        }
-      ])
+    _ in [Mix.Error, File.Error, ArgumentError] -> unavailable()
+  end
+
+  defp unavailable do
+    report(2, [
+      %{
+        code: "input_unavailable",
+        phase: "input",
+        severity: "error",
+        path: nil,
+        range: nil,
+        message: "Check the input and offline approvals."
+      }
+    ])
   end
 
   defp report(status, errors) do

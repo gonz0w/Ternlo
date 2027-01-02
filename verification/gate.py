@@ -1,4 +1,4 @@
-"""Rebuild the reviewed model in isolation and compare both bootstrap paths."""
+"""Rebuild the reviewed model in isolation and compare all bootstrap paths."""
 import hashlib
 import os
 from pathlib import Path
@@ -64,17 +64,17 @@ def compare(expected):
       io:format("~s", [lists:join(",", [io_lib:format("~p",[V]) || V <- Values])]),
       halt().
     """
-    for lexer in ("elixir", "ternlo"):
+    for option, mode in (("--lexer", "elixir"), ("--lexer", "ternlo"), ("--frontend", "ternlo")):
         with tempfile.TemporaryDirectory() as out:
-            subprocess.run([compiler / "bin/ternlo", "build", "--lexer", lexer,
+            subprocess.run([compiler / "bin/ternlo", "build", option, mode,
                             "--out", out, HERE / "probe.ternlo"], cwd=compiler,
                            check=True, timeout=120)
             actual = subprocess.check_output(
                 ["erl", "+S", "2:2", "-noshell", "-pa", out, "-eval", program],
                 cwd=out, text=True, timeout=30)
             if actual != expected:
-                raise RuntimeError(f"{lexer} returned {actual!r}, Lean returned {expected!r}")
-            print(f"{lexer} agrees with Lean on {actual}")
+                raise RuntimeError(f"{option} {mode} returned {actual!r}, Lean returned {expected!r}")
+            print(f"{option} {mode} agrees with Lean on {actual}")
 
 
 def compare_cases(output):
