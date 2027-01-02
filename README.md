@@ -47,6 +47,8 @@ Look for a passing core test summary, then a second summary with no failures. Th
 
 ## Explore by building
 
+[Find a tool by task](docs/tasks.md) to check a program, fix an editor error or trace a transfer without starting services.
+
 | I want to… | Start here |
 | --- | --- |
 | Model data and catch mistakes before runtime | [Records and generics](examples/core/src/model.ternlo) · [Cases the checker rejects](fixtures/v1/README.md) |
