@@ -1,6 +1,6 @@
 # What would a Ternlo 1.0 proof cover?
 
-This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) cover evaluator agreement and fragments of V2–V6. Broader correspondence and V7 remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
+This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) cover evaluator agreement and fragments of V2–V7. Broader correspondence and successive compiler comparisons remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
 
 For example, a proof that replay reconstructs stock assumes the snapshot contains the state of the correct journal prefix. A host can supply the wrong balance at the right position. Checking the position alone cannot detect that mistake.
 
@@ -55,6 +55,8 @@ Explore crash, restart, deadline and revocation schedules separately. Record que
 **Transfers.** The [journal proofs and crash schedules](../verification/README.md#warehouse-transfers) cover conservation and credit uniqueness under the following assumptions. In the [three-depot saga](../examples/durable/saga/transfer.ternlo), assume the [host append contract](../examples/durable/saga/README.md), stable request keys and atomic journal decisions. Prove by induction that available plus held stock across depots stays at 300 and each key credits at most once. Observe balances, holds and phase after every committed step. After a seven-unit debit, 293 are available and seven held. A successful credit releases the hold. Refusal keeps it until refund. Replay a lost acknowledgement and repeat the credit. The [saga tests](../compiler/test/saga_test.exs) exercise retries and compensation. Removing the duplicate check must expose a second effect or an invalid transition. This covers journal decisions only. External writes and eventual completion need separate guarantees.
 
 ## V7 · Compilation
+
+[Checked subset and correspondence evidence](../verification/README.md#lowering-and-erlang-forms) cover a finite big-step simulation, scoped operand bindings and a private Result exit. The more general stepwise and generation obligations below remain open.
 
 **Lowering.** Given a checked core tree and corresponding source and target environments, prove each source step is simulated by the [typed IR](../compiler/lib/ternlo/ir.ex), allowing finite internal steps. Preserve binding identity, values, error destinations, faults and event order. Require progress for simulated execution so a target cannot silently stall. In the [backend cases](../compiler/test/backend_test.exs), evaluate record fields in written order before placing them in declared order. Swap two evaluations with distinct observable outcomes to expose a broken lowering.
 

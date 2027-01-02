@@ -11,11 +11,14 @@ INPUTS = ("Core.lean", "Contract.lean", "Examples.lean", "lean-toolchain", "prob
           "Safety.lean", "SafetyContract.lean", "SafetyExamples.lean", "check_cases.exs",
           "Transfers.lean", "TransfersContract.lean", "TransfersExamples.lean",
           "Actors.lean", "ActorsContract.lean", "ActorsExamples.lean",
-          "Saga.lean", "SagaContract.lean", "SagaExamples.lean")
+          "Saga.lean", "SagaContract.lean", "SagaExamples.lean",
+          "Lowering.lean", "LoweringContract.lean", "LoweringExamples.lean",
+          "lowering.ternlo", "check_lowering.exs", "forms.erl")
 OBLIGATIONS = ("Ternlo.sound", "Ternlo.complete")
 SAFETY = ("Safety.lookup", "Safety.progress", "Safety.preservation",
           "Safety.covered", "Safety.uncovered", "Safety.matching")
 TRANSFERS = ("Results.conserved", "Authority.pureSilent", "Authority.authorized")
+LOWERING = ("Lowering.simulation", "Lowering.emission", "Lowering.boundary")
 SAGA = ("Saga.conservation", "Saga.once")
 ACTORS = ("Protocol.enqueue", "Protocol.receiveTyped", "Protocol.stale",
           "Protocol.dispatch", "History.resume", "History.contiguous", "History.cold")
@@ -100,3 +103,8 @@ if __name__ == "__main__":
     check(HERE, TRANSFERS, "Transfers")
     check(HERE, ACTORS, "Actors")
     check(HERE, SAGA, "Saga")
+    observations = check(HERE, LOWERING, "Lowering").splitlines()
+    if [row.split(":")[0] for row in observations] != ["-1", "0", "1", "3", "8"]:
+        raise RuntimeError("missing lowering observations")
+    subprocess.run(["mix", "run", "--no-start", HERE / "check_lowering.exs", *observations],
+                   cwd=HERE.parent / "compiler", check=True, timeout=120)
