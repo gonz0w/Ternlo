@@ -161,9 +161,13 @@ defmodule Ternlo.ResolutionDifferential do
      end), Enum.map(groups, &length/1), site(item), bounds}
   end
 
-  defp value(nil), do: {:Value, "", site(nil)}
-  defp value(%{kind: :reference, fields: f}), do: {:Value, "reference", site(f.token)}
-  defp value(node), do: {:Value, Atom.to_string(node.kind), site(node)}
+  defp value(nil), do: {:Value, "", site(nil), site(nil)}
+
+  defp value(%{kind: :member, fields: %{receiver: %{kind: :reference, fields: f}, name: field}}),
+    do: {:Value, "member", site(field), site(f.token)}
+
+  defp value(%{kind: :reference, fields: f}), do: {:Value, "reference", site(f.token), site(nil)}
+  defp value(node), do: {:Value, Atom.to_string(node.kind), site(node), site(nil)}
   defp param(p), do: {:Param, site(p.fields.name), site(p), value(p.fields.default)}
 
   defp fields(%{kind: :record, fields: f}), do: f.fields

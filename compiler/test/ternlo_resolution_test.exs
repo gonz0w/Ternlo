@@ -22,6 +22,10 @@ defmodule Ternlo.ResolutionTest do
   @valid [
     %{
       "a" => "module a\npub const N: Int = 2",
+      "b" => "module b\nimport a as lib\npub fn f(x: Int = lib.N) -> Int { x }"
+    },
+    %{
+      "a" => "module a\npub const N: Int = 2",
       "b" => "module b\nimport a.{N}\npub fn f(x: Int = N) -> Int { x }"
     },
     %{
@@ -51,6 +55,11 @@ defmodule Ternlo.ResolutionTest do
     }
   ]
   @bad [
+    {"E2002",
+     %{
+       "a" => "module a\nconst N: Int = 2",
+       "b" => "module b\nimport a as lib\npub fn f(x: Int = lib.N) -> Int { x }"
+     }},
     {"E1004", "type A { n: Missing, n: Int }"},
     {"E1004", "type A { B(Missing), B }"},
     {"E2201", "type Bad = Int where value in 2..=1"},

@@ -8,7 +8,7 @@ pub type Site { text: String, start: Int, stop: Int }
 pub type Demand { target: String, label: String, members: List<Site>, at: Site }
 pub type Use { at: Site, mode: String, prefix: Site, owner: String, field: Site }
 pub type Hint { name: Site, prefix: List<Site>, at: Site, arity: Int }
-pub type Value { kind: String, at: Site }
+pub type Value { kind: String, at: Site, receiver: Site }
 pub type Param { name: Site, at: Site, default_value: Value }
 pub type Decl {
     name: Site,
@@ -279,8 +279,11 @@ pure fn defaults(path: String, scope: Scope, syms: Symbols, params: List<Param>,
             let v = p.default_value
             let present = v.kind != ""
             require(!optional || present, path, p.at, "E1003", "required parameter follows a default")?
-            let frozen = if v.kind == "reference" {
-                let key = lookup(scope.names, v.at.text)
+            let qualified = v.kind == "member" && map.contains(scope.aliases, v.receiver.text)
+            let frozen = if v.kind == "reference" || qualified {
+                let key = if qualified {
+                    qualify(path, scope, v.receiver, v.at.text)?
+                } else { lookup(scope.names, v.at.text) }
                 require(map.contains(syms.constants, key), path, v.at, "E2002", "default requires a constant")?
                 match map.get(syms.constants, key) { Some(c) => c, None => v }
             } else { v }
