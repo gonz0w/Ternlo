@@ -1,0 +1,90 @@
+module lexer.words
+
+import std.text
+import lexer.spans.{ Reason }
+
+pub pure fn digit(c: Int) -> Bool {
+    c >= 48 && c <= 57
+}
+
+pub pure fn letter(c: Int) -> Bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+pure fn word(input: Bytes, n: Int) -> (Int, Bytes) {
+    match input {
+        <<c: u8, ..rest>> if letter(c) || digit(c) => word(rest, n + 1),
+        _ => (n, input),
+    }
+}
+
+pure fn equals(input: Bytes, key: String) -> Bool {
+    match text.split_first_scalar(key) {
+        None => true,
+        Some((code, _, tail)) => match input {
+            <<c: u8, ..rest>> if c == code => equals(rest, tail),
+            _ => false,
+        },
+    }
+}
+
+pure fn reserved(input: Bytes, size: Int, keys: List<String>) -> Bool {
+    match keys {
+        [] => false,
+        [key, ..tail] => if text.byte_length(key) == size && equals(input, key) {
+            true
+        } else {
+            reserved(input, size, tail)
+        },
+    }
+}
+
+pub pure fn identifier(input: Bytes, first: Int) -> (String, Int, Bytes) {
+    let (size, rest) = word(input, 0)
+    let keys = ["module", "import", "as", "pub", "opaque", "type", "interface", "impl", "for", "fn", "pure", "actor", "let", "if", "else", "match", "in", "using", "break", "continue", "const", "where", "true", "false"]
+    let kind = match first {
+        c if c >= 65 && c <= 90 => "type",
+        95 if size == 1 => "wildcard",
+        _ if reserved(input, size, keys) => "keyword",
+        _ => "name",
+    }
+    (kind, size, rest)
+}
+
+// Consume digits and single separators followed by another digit.
+pure fn digits(input: Bytes, n: Int, plain: Bool) -> (Int, Bytes, Bool) {
+    match input {
+        <<c: u8, ..rest>> if digit(c) => digits(rest, n + 1, plain),
+        <<95: u8, c: u8, ..rest>> if digit(c) => digits(rest, n + 2, false),
+        _ => (n, input, plain),
+    }
+}
+
+pure fn fraction(input: Bytes, n: Int) -> Result<(String, Int, Bytes), Reason> {
+    let (end_pos, tail, _) = digits(input, n, true)
+    let (size, rest) = word(tail, end_pos)
+    match tail {
+        <<100: u8, .._>> if size == end_pos + 1 => Ok(("decimal", size, rest)),
+        _ if size == end_pos => Ok(("float", size, rest)),
+        _ => Err(Reason.BadFraction),
+    }
+}
+
+pub pure fn number(input: Bytes) -> Result<(String, Int, Bytes), Reason> {
+    let (end_pos, tail, plain) = digits(input, 0, true)
+    let (size, rest) = word(tail, end_pos)
+    let duration = plain && end_pos <= 8
+    match rest {
+        <<46: u8, d: u8, ..more>> if digit(d) => if end_pos == size {
+            fraction(more, size + 2)
+        } else {
+            Err(Reason.BadFraction)
+        },
+        _ => match tail {
+            _ if size == end_pos => Ok(("int", size, rest)),
+            <<115: u8, .._>> if duration && size == end_pos + 1 => Ok(("duration", size, rest)),
+            <<109: u8, 115: u8, .._>> if duration && size == end_pos + 2 => Ok(("duration", size, rest)),
+            _ => Err(Reason.BadDigits),
+        },
+    }
+}

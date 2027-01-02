@@ -2,7 +2,7 @@
 
 The [capability audit](M21-AUDIT.md) found two missing conveniences.
 For the first lexer port, existing Ternlo byte patterns plus the trusted
-host's original source are sufficient. The [Ternlo probe](test/self_hosting/bytes.ternlo)
+host's original source are sufficient. The [Ternlo probe](ops/self_hosting/utf8.ternlo)
 and [tests](test/lexer_bytes_test.exs) demonstrate the boundary. They do
 not replace the production lexer or add a public text API.
 
