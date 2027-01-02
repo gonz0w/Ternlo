@@ -15,10 +15,10 @@ exports.activate = async context => {
       return new vscode.DebugAdapterExecutable(cli, ["debug", folder.uri.fsPath]);
     }
   }));
-  const watcher = vscode.workspace.createFileSystemWatcher("**/*.{ternlo,sql,json,toml}");
+  const watcher = vscode.workspace.createFileSystemWatcher("**/*.{ternlo,sql,json,toml,lock,approved}");
   context.subscriptions.push(watcher);
   client = new LanguageClient("ternlo", "Ternlo", {command: cli, args: ["lsp"]}, {
-    documentSelector: [{scheme: "file", language: "ternlo"}],
+    documentSelector: ["file", "ternlo-pkg"].map(scheme => ({scheme, language: "ternlo"})),
     synchronize: {fileEvents: watcher}
   });
   for (const command of ["check", "build", "test", "docs", "repl"]) {
@@ -37,6 +37,11 @@ exports.activate = async context => {
     }));
   }
   await client.start();
+  context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider("ternlo-pkg", {
+    provideTextDocumentContent(uri) {
+      return client.sendRequest("ternlo/packageSource", {uri: uri.toString()});
+    }
+  }));
 };
 
 exports.deactivate = () => client?.stop();

@@ -8,6 +8,7 @@ Use this index with the development preview in your checkout. For an application
 | Fit a symbol or compiler diagnostic into a context budget | [Build a bounded context](analysis.md#build-a-bounded-context) | No |
 | Find callers, Result obligations, permissions or actor messages | [Query a checked symbol](analysis.md#query-a-checked-symbol) | No |
 | Check a multi-file edit or find affected tests | [Preview edits](analysis.md#preview-edits-and-find-affected-tests) | No |
+| Jump into a dependency and find the caller | [Navigate approved packages](../compiler/TOOLS.md#navigate-approved-packages) | No |
 | Diagnose a typo or inspect an editor suggestion | [REST quick fix](#rest-quick-fix) | No |
 | Inspect dependencies, capabilities and the lock | [Verify packages](#verify-packages) | No |
 | Find the next step after a crash | [Warehouse recovery](#warehouse-recovery) | Only the test command |

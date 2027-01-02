@@ -6,6 +6,14 @@ defmodule Ternlo.Editor do
   def legend, do: @legend
   def uri(path), do: "file://" <> URI.encode(path, fn c -> URI.char_unreserved?(c) or c == ?/ end)
 
+  def source_uri(root, path) do
+    if W.registry?(root, path),
+      do: String.replace_prefix(uri(path), "file:", "ternlo-pkg:"),
+      else: uri(path)
+  end
+
+  def path("ternlo-pkg:" <> tail), do: path("file:" <> tail)
+
   def path(uri) do
     %URI{scheme: "file", path: p, host: host} = URI.parse(uri)
     true = host in ["", nil, "localhost"]
@@ -48,11 +56,11 @@ defmodule Ternlo.Editor do
     root = W.root(path, s.root || Path.dirname(path))
     i = s.indexes[root]
     n = if p["position"], do: offset(text, p["position"]), else: 0
-    hit = if i && i.sources[path] == text, do: W.at(i, path, n)
+    hit = if i && get_in(s, [:valid, root]) && i.sources[path] == text, do: W.at(i, path, n)
 
     case method do
       "textDocument/formatting" ->
-        case Ternlo.Formatter.format(text) do
+        case !W.registry?(root, path) && Ternlo.Formatter.format(text) do
           {:ok, new} when new != text -> [%{range: range(text, 0, byte_size(text)), newText: new}]
           _ -> []
         end
@@ -68,10 +76,11 @@ defmodule Ternlo.Editor do
 
       "textDocument/hover" ->
         if hit do
-          {_, d, a, b} = hit
+          {key, d, a, b} = hit
+          identity = if is_binary(key), do: key <> "\n", else: ""
 
           %{
-            contents: %{kind: "plaintext", value: String.trim(d.sig <> "\n" <> d.doc)},
+            contents: %{kind: "plaintext", value: String.trim(identity <> d.sig <> "\n" <> d.doc)},
             range: range(text, a, b)
           }
         end
@@ -94,7 +103,7 @@ defmodule Ternlo.Editor do
         end
 
       "textDocument/prepareRename" ->
-        if renameable?(hit) do
+        if renameable?(i, hit, s) do
           {_, d, a, b} = hit
           %{range: range(text, a, b), placeholder: d.name}
         end
@@ -126,21 +135,27 @@ defmodule Ternlo.Editor do
   end
 
   defp location(i, path, a, b),
-    do: %{uri: uri(path), range: range(Map.get(i.sources, path, ""), a, b)}
+    do: %{uri: source_uri(i.root, path), range: range(Map.get(i.sources, path, ""), a, b)}
 
   defp references(i, key) do
     for {{file, start}, {^key, stop}} <- i.uses, do: {file, start, stop}
   end
 
-  defp renameable?({_, d, _, _}),
+  defp renameable?(i, {key, d, _, _}, s),
     do:
       d.kind in [:function, :variable, :parameter] and d.path != nil and
-        not String.starts_with?(d.mod, "std.")
+        not String.starts_with?(d.mod, "std.") and
+        Enum.all?(references(i, key), fn {path, _, _} -> editable?(i, path, s) end)
 
-  defp renameable?(_), do: false
+  defp renameable?(_, _, _), do: false
+
+  defp editable?(i, path, s),
+    do:
+      Map.has_key?(i.sources, path) and W.inside?(path, s.root || i.root) and
+        not W.registry?(i.root, path)
 
   defp rename(i, hit, new, s) do
-    unless renameable?(hit) and W.valid_name?(new) and Map.get(s.valid, i.root, false),
+    unless renameable?(i, hit, s) and W.valid_name?(new) and Map.get(s.valid, i.root, false),
       do: throw({:rpc, -32602, "Choose a valid local or function name in a checked project"})
 
     {key, d, _, _} = hit
@@ -238,6 +253,7 @@ defmodule Ternlo.Editor do
 
   defp fixes(i, path, text, p, s) do
     for d <- p["context"]["diagnostics"] || [],
+        editable?(i, path, s),
         d["code"] == "E1004",
         a = offset(text, d["range"]["start"]),
         b = offset(text, d["range"]["end"]),

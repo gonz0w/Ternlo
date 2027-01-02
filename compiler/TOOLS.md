@@ -183,7 +183,25 @@ Choose unused paths. Generators refuse to overwrite existing files. The REST tem
 
 [Install the extension](../editors/vscode/README.md) or connect an LSP client to `ternlo lsp` over standard input and output. Open the trusted `examples/rest` folder. In `src/app.ternlo`, hover over `validate.reading`, preview a rename, or jump from `sql.find` to the SQL query. Delete the final letter of `reading` to try a checked quick fix. In `src/client.ternlo` request completion after `r.` inside `encode`.
 
-The server checks full in-memory Ternlo documents and reads SQL from disk. It reports the first failing project check, retaining the last good index for completion. Rename covers indexed functions, parameters and locals. It checks the proposed project and rejects ambiguous edits. External consumers are outside its scope. Tasks operate on saved files. This preview indexes the project source tree and selected standard library APIs. It does not resolve separate package workspaces.
+The server checks full in-memory Ternlo documents and reads SQL from disk. It reports the first failing project check, retaining the last good index for completion. Rename covers indexed functions, parameters and locals. It checks the proposed project and rejects ambiguous edits. External consumers are outside its scope. Tasks operate on saved files. This preview indexes the project source tree and selected standard library APIs.
+
+## Navigate approved packages
+
+From `compiler/` in a trusted checkout, compare the saved project with the editor.
+
+```sh
+bin/ternlo query ../examples/rest-packages web.validation.reading
+python3 test/tools/lsp.py --packages
+```
+
+1. Open [rest-packages](../examples/rest-packages) as the VS Code folder. The example includes its reviewed lock and approval. Hover over `validate.reading` in `src/app.ternlo`. Expect the fully qualified CLI symbol ID above the signature. [MCP](../docs/mcp.md) accepts the same ID in `ternlo_query` as `symbol`.
+2. Use Go to Definition on `reading`. It opens `packages/sensor_validation/src/validation.ternlo`. Find All References on the declaration and select the call in `web.app.put` to go back. The CLI reports four uses with zero-based UTF-16 ranges. The editor may also include the declaration.
+3. Preview Rename Symbol to `field`. That name already exists in the dependency, so expect no edits. Preview `parse_reading` to see changes across local workspace files, then cancel. The server checks proposed sources in memory. Saving changes to locked sources requires renewed review. No external callers are checked.
+4. Insert a blank line at the top of the dependency without saving. The definition moves one line in the editor. CLI and MCP still see disk. Introduce a syntax error there. Navigation and rename pause throughout the project, while completion can use the last good index for the same approved lock. Undo both changes to refresh.
+
+Package requests recheck the saved graph offline, then check unsaved Ternlo text for known files. This costs a project check on interactive requests. Unsaved edits are provisional and confer no approval. With missing cache data, lock drift or missing approval, expect S9001 and no package suggestions. Restore reviewed files or follow [package verification](../docs/tasks.md#verify-packages). Reopen stale tabs after a version change. Watch events and the next request refresh the graph. The server never fetches or approves dependencies.
+
+**Read-only registry documents (preview v1).** Locations for cached bundles use `ternlo-pkg:` instead of `file:` on the absolute virtual path under `.ternlo/<name>/<version>/src/`. Clients can send `ternlo/packageSource` with params `{"uri":"<returned URI>"}` for source text from the open approved graph. An unavailable entry returns JSON-RPC error `-32602`. VS Code supplies this provider. Other clients need equivalent support to open these locations. Rename is refused if any affected source belongs to the registry. The [registry probe](test/tools/registry.py) creates a loopback fixture, shuts down the server and checks navigation, missing cache and refusal offline.
 
 ## Verification
 
@@ -198,3 +216,5 @@ To exercise the actual VS Code extension host, run `npm ci --ignore-scripts` ins
 profile=$(mktemp -d)
 TERNLO_PATH="$PWD/bin/ternlo" code --user-data-dir="$profile" --extensions-dir="$profile/extensions" --disable-workspace-trust --disable-telemetry --skip-welcome --skip-release-notes --extensionDevelopmentPath="$PWD/../editors/vscode" --extensionTestsPath="$PWD/test/tools/vscode.js" "$PWD/../examples/rest"
 ```
+
+Repeat with `../examples/rest-packages` as the folder for the dependency round trip and rename refusal. With the same extension dependencies and `code` on PATH, run `python3 test/tools/registry.py --vscode` for an isolated registry consumer. Expect `VS Code registry navigation and rename refusal passed`. This optional test checks the host log for both success messages.

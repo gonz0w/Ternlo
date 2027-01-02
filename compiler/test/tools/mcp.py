@@ -133,6 +133,13 @@ class MCP(unittest.TestCase):
             self.assertEqual(report["diagnostics"][0]["phase"], "parse")
             self.assertEqual(list(root.iterdir()), [file])
 
+    def test_package_identity(self):
+        root = ROOT.parent / "examples/rest-packages"
+        self.start(root)
+        symbol = "web.validation.reading"
+        query = self.call("ternlo_query", {"symbol": symbol})
+        self.assertEqual(query, json.loads(subprocess.check_output([CLI, "query", root, symbol])))
+
     def test_unapproved_package(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch) / "packages"

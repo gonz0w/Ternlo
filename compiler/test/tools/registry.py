@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import ssl
+import sys
 import subprocess
 import tempfile
 import threading
@@ -68,6 +69,19 @@ with tempfile.TemporaryDirectory() as tmp:
         thread.join()
     run("pkg", "approve", consumer, review.split()[-1])
     run("pkg", "audit", consumer)
+    subprocess.run([sys.executable, compiler/"test/tools/lsp.py", "--registry", consumer],
+                   check=True, timeout=120)
+    if "--vscode" in sys.argv:
+        profile = work / "profile"
+        subprocess.run(["code", "--verbose", f"--user-data-dir={profile}", f"--extensions-dir={profile}/extensions",
+                        "--disable-workspace-trust", "--disable-telemetry", "--skip-welcome",
+                        "--skip-release-notes", f"--extensionDevelopmentPath={compiler.parent}/editors/vscode",
+                        f"--extensionTestsPath={compiler}/test/tools/vscode.js", consumer],
+                       check=True, timeout=90, stdout=subprocess.DEVNULL, env=dict(env, TERNLO_PATH=str(compiler/"bin/ternlo")))
+        logs = "".join(p.read_text() for p in profile.rglob("renderer.log"))
+        assert "Ternlo package navigation and rename refusal passed" in logs
+        assert "Ternlo VS Code REST checks passed" in logs
+        print("VS Code registry navigation and rename refusal passed")
     run("docs", "--out", work/"docs", consumer)
     run("build", "--out", work/"beam", consumer)
     print(run("verify", consumer, work/"beam"))
