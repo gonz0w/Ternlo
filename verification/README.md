@@ -124,3 +124,8 @@ The standard gate runs [five reference cases](LoweringExamples.lean) on the [sam
 The [OTP probe](forms.erl) compares helper call order and arguments, results and recovery by a caller returning 42 on rejection. Division is an operator and produces no helper trace. The IR comparison includes it. These observations concern pure calls, leaving external effects untested. Compilation uses the [isolated worker](../compiler/priv/compile.escript) to compile forms to bytes. The gate checks that the fixture remains unloaded in the compiler VM. Execution happens only in disposable VMs. OTP compilation, VM semantics and tracing remain trusted.
 
 For fixed source and one toolchain the gate requires identical IR, forms, BEAM, manifest and first shadowing diagnostic across Elixir, Ternlo and restored Elixir lexer selection. It executes the shared artifact once. Matching bytes alone cannot detect a common mistranslation. [#117](https://github.com/gonz0w/Ternlo/issues/117) owns self-hosted lowering. [#203](https://github.com/gonz0w/Ternlo/issues/203) still needs the Ternlo backend, two successive full compiler builds, effect and diagnostic comparisons and independent recovery on matching revisions. No artifact differences have been approved here.
+
+## Generated conformance and solver checks
+
+See [bounded comparisons](CONFORMANCE.md) for the seeded grammar, the two
+minimized mutation fixtures, optional solver runs and replay commands.
