@@ -56,7 +56,14 @@ defmodule Ternlo.Editor do
     root = W.root(path, s.root || Path.dirname(path))
     i = s.indexes[root]
     n = if p["position"], do: offset(text, p["position"]), else: 0
-    hit = if i && get_in(s, [:valid, root]) && i.sources[path] == text, do: W.at(i, path, n)
+    # Direct callers supply a checked index. LSP also tracks invalid overlays.
+    current =
+      case s do
+        %{valid: valid} -> Map.get(valid, root, false)
+        _ -> true
+      end
+
+    hit = if i && current && i.sources[path] == text, do: W.at(i, path, n)
 
     case method do
       "textDocument/formatting" ->
