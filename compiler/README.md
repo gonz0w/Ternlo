@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+Read [source locations and lexical diagnostics](M21-SPANS.md) for the Ternlo span functions and their reference checks.
+
 See [token streams at the lexer limit](M21-STREAM.md) for typed accumulation, recursive traversal and diagnostic propagation.
 
 Read [how to scan raw UTF-8](M21-UTF8.md) with checked byte patterns and recover original token text.
