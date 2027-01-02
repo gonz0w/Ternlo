@@ -52,6 +52,7 @@ Look for a passing core test summary, then a second summary with no failures. Th
 | I want to… | Start here |
 | --- | --- |
 | Model data and catch mistakes before runtime | [Records and generics](examples/core/src/model.ternlo) · [Cases the checker rejects](fixtures/v1/README.md) |
+| Check the scope of a proposed guarantee | [Formal verification contract](docs/verification.md) |
 | Give a process access to one file | [Read leases](examples/resources/README.md) · [Package approvals](compiler/PACKAGES.md) |
 | Recover a delayed message after a crash | [Durable mailboxes](examples/mailbox/README.md) · [Actor discovery](design/m19-discovery.md) |
 | Build a service | [Sensor REST API](examples/rest/README.md) · [Warehouse](examples/durable/README.md) |
