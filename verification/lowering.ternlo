@@ -1,0 +1,17 @@
+module lowering
+pub type Problem { Rejected }
+
+pure fn delta(x: Int, y: Int) -> Int { x - y }
+
+pure fn guard_value(x: Int, y: Int) -> Result<Int, Problem> {
+    if x < 0 { Err(Rejected) } else { Ok(x - y) }
+}
+
+pub pure fn probe(x: Int) -> Int ! Problem {
+    let y = delta(x, 1)
+    delta(guard_value(y, 2)?, delta(100 / x, y))
+}
+
+pub pure fn recover(x: Int) -> Int {
+    match probe(x) { Ok(i) => i, Err(_) => 42 }
+}
