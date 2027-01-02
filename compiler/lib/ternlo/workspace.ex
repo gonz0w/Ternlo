@@ -54,7 +54,7 @@ defmodule Ternlo.Workspace do
   end
 
   def queries(root) do
-    if File.regular?(Path.join(root, "web.json")), do: SQL.load(root)["queries"], else: %{}
+    if File.regular?(Path.join(root, "web.json")), do: Ternlo.CLI.load_queries(root), else: %{}
   end
 
   def analyze(root, buffers \\ %{}) do
