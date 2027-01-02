@@ -225,7 +225,7 @@ defmodule Ternlo.Checker do
 
         acc =
           if i < last do
-            if match?({"Result", _}, resolve(t, acc.subs)),
+            if Obligations.contains_result?(resolve(t, acc.subs), acc.table),
               do: fail(item, "E3001", "discarded Result, match it or propagate with ?")
 
             unify(acc, "Unit", t, item)
