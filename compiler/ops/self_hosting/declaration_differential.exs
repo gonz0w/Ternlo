@@ -2,14 +2,11 @@ defmodule Ternlo.DeclarationDifferential do
   @moduledoc "Compare complete syntax trees and ordered diagnostics."
   alias Ternlo.{
     BootstrapLexer,
-    Diagnostic,
+    Frontend,
     Layout,
     Lexer,
-    Node,
     Parser,
-    Project,
-    TextLiteral,
-    Token
+    Project
   }
 
   @root Path.join(__DIR__, "frontend")
@@ -17,13 +14,22 @@ defmodule Ternlo.DeclarationDifferential do
   def verify!(outcome, sources) do
     origin = %{start: 12, stop: 12, line: 3, column: 4}
 
+    # Compare the client entry point as well as each individual stage below.
+    reference = Enum.map(sources, &Ternlo.parse/1)
+
+    BootstrapLexer.with_frontend("ternlo", fn ->
+      Enum.zip_with(Enum.with_index(sources, 1), reference, fn {source, index}, expected ->
+        compare!("client #{outcome} #{index}", expected, Ternlo.parse(source))
+      end)
+    end)
+
     scanned =
       BootstrapLexer.with_lexer("ternlo", fn ->
         true = is_port(BootstrapLexer.active())
 
         for source <- sources do
           {:ok, physical} = BootstrapLexer.scan(source, origin)
-          {physical, chunks(physical, %{})}
+          {physical, Frontend.chunks(physical, &scan_inner/2)}
         end
       end)
 
@@ -55,7 +61,7 @@ defmodule Ternlo.DeclarationDifferential do
 
     inputs =
       for {physical, logical, parts, _} <- streams do
-        {rows(physical), rows(logical), parts}
+        {Frontend.rows(physical), Frontend.rows(logical), parts}
       end
 
     {out, status} =
@@ -107,67 +113,11 @@ defmodule Ternlo.DeclarationDifferential do
   defp differing_item([a | _], [b | _], path, i), do: difference(a, b, "#{path}[#{i}]")
   defp differing_item(_, _, path, i), do: "#{path}[#{i}]: different list lengths"
 
-  # Share only the lexical split and unescaping. Never feed an Elixir expression
-  # tree to the candidate. Preserve the original byte and scalar origins.
-  defp chunks(tokens, acc) do
-    Enum.reduce(tokens, acc, fn
-      %Token{kind: kind} = token, known when kind in [:multi, :interpolated] ->
-        {_, parts} = TextLiteral.read(token.text, token)
+  defdelegate decode(result), to: Ternlo.Frontend
 
-        {entries, nested} =
-          Enum.map_reduce(parts, known, fn
-            {:text, text}, seen ->
-              {{0, TextLiteral.decode(text)}, seen}
-
-            {:expr, index, source}, seen ->
-              origin = Lexer.position(token, binary_part(token.text, 0, index))
-              result = BootstrapLexer.scan(source, origin)
-              ^result = Lexer.scan(source, origin)
-
-              case result do
-                {:ok, inner} -> {{1, rows(inner)}, chunks(inner, seen)}
-                {:error, [e]} -> {{2, e.code, e.message, e.start, e.stop, e.line, e.column}, seen}
-              end
-          end)
-
-        Map.put(nested, token.start, entries)
-
-      _, known ->
-        known
-    end)
+  defp scan_inner(source, origin) do
+    result = BootstrapLexer.scan(source, origin)
+    ^result = Lexer.scan(source, origin)
+    result
   end
-
-  defp rows(tokens) do
-    for t <- tokens, do: {Atom.to_string(t.kind), t.text, t.start, t.stop, t.line, t.column}
-  end
-
-  def decode({:Parsed, tree}), do: {:ok, unpack(tree)}
-  def decode({:Invalid, errors}), do: {:error, Enum.map(errors, &diagnostic/1)}
-
-  defp diagnostic({:Problem, code, message, a, b, line, column}) do
-    %Diagnostic{code: code, message: message, start: a, stop: b, line: line, column: column}
-  end
-
-  defp unpack({:Branch, kind, a, b, pairs}) do
-    fields = Map.new(pairs, fn {key, v} -> {String.to_existing_atom(key), unpack(v)} end)
-    if map_size(fields) != length(pairs), do: raise(ArgumentError, "duplicate syntax field")
-    %Node{kind: String.to_existing_atom(kind), start: a, stop: b, fields: fields}
-  end
-
-  defp unpack({:Leaf, {:Token, kind, text, a, b, line, column}}) do
-    %Token{
-      kind: String.to_existing_atom(kind),
-      text: text,
-      start: a,
-      stop: b,
-      line: line,
-      column: column
-    }
-  end
-
-  defp unpack({:Series, xs}), do: Enum.map(xs, &unpack/1)
-  defp unpack(:Missing), do: nil
-  defp unpack({:Flag, x}) when is_boolean(x), do: x
-  defp unpack({:Number, x}) when is_integer(x), do: x
-  defp unpack({:Label, x}) when is_binary(x), do: x
 end
