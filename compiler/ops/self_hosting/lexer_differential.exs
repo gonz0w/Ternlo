@@ -13,7 +13,7 @@ defmodule Ternlo.LexerDifferential do
     files = [
       {"decoder", "../../../examples/sensors/src/wire.ternlo"},
       {"collections", "../../../examples/core/src/collections.ternlo"},
-      {"audit", "capabilities.ternlo"}
+      {"audit", "../../test/self_hosting/capabilities.ternlo"}
     ]
 
     real = for {id, path} <- files, do: {id, File.read!(Path.expand(path, __DIR__))}

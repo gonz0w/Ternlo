@@ -15,7 +15,7 @@ a future Ternlo lexer yet. No timing threshold applies.
 
 ## Use the harness
 
-The [test helper](test/self_hosting/lexer_differential.exs) exposes
+The [test helper](ops/self_hosting/lexer_differential.exs) exposes
 `Ternlo.LexerDifferential.verify!/1`. Pass a trusted two-argument scanner
 function in a test. Keep the reference control when adding a candidate.
 The current control passes `&Ternlo.Lexer.scan/2`.
@@ -40,7 +40,7 @@ The current control passes `&Ternlo.Lexer.scan/2`.
 
 ## What is pinned
 
-[lexer.sha256](test/self_hosting/lexer.sha256) records ordered case IDs,
+[lexer.sha256](ops/self_hosting/lexer.sha256) records ordered case IDs,
 SHA-256 of the input tuple `{source_bytes, initial_location}`, then SHA-256
 of the complete result from the [Elixir scanner at 42fd4af](https://github.com/gonz0w/Ternlo/blob/42fd4af/compiler/lib/ternlo/lexer.ex).
 Both use deterministic Erlang external term encoding with minor version 2.
@@ -54,7 +54,7 @@ difference against that revision before updating the pins. To inspect
 the proposed rows without changing the tracked file, run
 
 ```sh
-MIX_ENV=test mix run -r test/self_hosting/lexer_differential.exs -e 'IO.write(Ternlo.LexerDifferential.manifest())'
+MIX_ENV=test mix run -r ops/self_hosting/lexer_differential.exs -e 'IO.write(Ternlo.LexerDifferential.manifest())'
 ```
 
 Review changed IDs, bytes, origins and outcomes together. Include the

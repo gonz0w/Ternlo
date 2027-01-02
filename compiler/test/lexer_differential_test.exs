@@ -1,4 +1,4 @@
-Code.require_file("self_hosting/lexer_differential.exs", __DIR__)
+Code.require_file("../ops/self_hosting/lexer_differential.exs", __DIR__)
 
 defmodule Ternlo.LexerDifferentialTest do
   use ExUnit.Case
