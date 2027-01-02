@@ -113,6 +113,9 @@ try do
 
       File.write!(receipt, stamp.(before, link.(), files.(files, ebin)))
 
+    [cwd, "mcp", project] when project != "" ->
+      apply(Ternlo.MCP, :run, [Path.expand(project, cwd), load.()])
+
     [_, "build" | _] = args ->
       load.()
       apply(Ternlo.Tool, :main, [args])
@@ -131,7 +134,7 @@ try do
     _ ->
       IO.puts(
         :stderr,
-        "usage: ternlo-fast prepare | build [OPTIONS] PROJECT | session|worker-session|snapshot-session --out DIR PROJECT"
+        "usage: ternlo-fast prepare | mcp PROJECT | build [OPTIONS] PROJECT | session|worker-session|snapshot-session --out DIR PROJECT"
       )
 
       throw(:invalid_preparation)

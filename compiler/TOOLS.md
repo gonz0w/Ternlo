@@ -15,6 +15,8 @@ ternlo explain E3001
 ternlo repl ../examples/rest
 ```
 
+For agent clients, [start a local MCP server](../docs/mcp.md) with the prepared launcher.
+
 ## Build without starting Mix
 
 For repeated builds in a trusted compiler checkout, prepare the compiler
