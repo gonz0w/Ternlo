@@ -1,0 +1,76 @@
+module frontend.layout
+
+import std.list
+
+pub type Token {
+    kind: String,
+    text: String,
+    start: Int,
+    stop: Int,
+    line: Int,
+    column: Int,
+}
+
+pure fn continues(text: String) -> Bool {
+    match text {
+        r"{" | "," | ":" | "=" | "=>" | "->" | "|>" | "!" => true,
+        "&&" | "||" | "==" | "!=" | "<=" | ">=" => true,
+        "+" | "-" | "*" | "/" | "%" | "." | ".." | "..=" | "<" => true,
+        _ => false,
+    }
+}
+
+// Only the innermost delimiter matters. A block inside a call restores breaks.
+pure fn separate(out: List<Token>, next: Token, stack: List<String>) -> Bool {
+    match stack {
+        ["(", .._] => false,
+        ["[", .._] => false,
+        _ => match next.text {
+            r"}" | "|>" | "." | "else" | "" | ">" => false,
+            _ => match out {
+                [] => false,
+                [prev, .._] => !continues(prev.text),
+            },
+        },
+    }
+}
+
+// Follow the reference on mismatches. The parser diagnoses bad delimiters.
+pure fn update(stack: List<String>, text: String) -> List<String> {
+    match text {
+        "(" | "[" | r"{" => [text, ..stack],
+        ")" | "]" | r"}" => match stack {
+            [] => [],
+            [_, ..tail] => tail,
+        },
+        _ => stack,
+    }
+}
+
+pure fn walk(input: List<Token>, stack: List<String>, pending: Option<Token>, out: List<Token>) -> List<Token> {
+    match input {
+        [] => list.reverse(out),
+        [token, ..rest] => match token.kind {
+            "comment" | "doc" => walk(rest, stack, pending, out),
+            "newline" => {
+                // Preserve the first physical break and its exact source range.
+                let first = match pending {
+                    None => Some(token),
+                    Some(_) => pending,
+                }
+                walk(rest, stack, first, out)
+            },
+            _ => {
+                let prior = match pending {
+                    None => out,
+                    Some(nl) => if separate(out, token, stack) { [nl, ..out] } else { out },
+                }
+                walk(rest, update(stack, token.text), None, [token, ..prior])
+            },
+        },
+    }
+}
+
+pub pure fn logical(tokens: List<Token>) -> List<Token> {
+    walk(tokens, [], None, [])
+}
