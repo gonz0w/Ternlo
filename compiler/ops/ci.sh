@@ -79,6 +79,7 @@ python3 -B ops/scorecard/test_sensor_profile.py
 python3 -B ops/scorecard/test_resident_drivers.py
 python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
+python3 -B test/tools/bootstrap_lexer.py
 python3 -B test/tools/launcher.py
 python3 -B test/tools/fast_launcher.py
 python3 -B test/tools/freshness.py

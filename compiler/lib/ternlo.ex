@@ -1,6 +1,6 @@
 defmodule Ternlo do
   @moduledoc "Single-module Ternlo compiler. Compilation never loads the generated module."
-  alias Ternlo.{Layout, Lexer, Parser}
+  alias Ternlo.{Layout, BootstrapLexer, Parser}
 
   @doc "Type-check and lower a module without invoking OTP code generation."
   def lower(source) do
@@ -24,7 +24,7 @@ defmodule Ternlo do
   end
 
   def parse(source) do
-    with {:ok, tokens} <- Lexer.scan(source) do
+    with {:ok, tokens} <- BootstrapLexer.scan(source) do
       tokens |> Layout.logical() |> Parser.parse()
     end
   end

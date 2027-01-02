@@ -6,7 +6,11 @@ defmodule Ternlo.Project do
   def check(sources, queries \\ %{}) do
     modules =
       Enum.reduce(Enum.sort(sources), %{}, fn {path, source}, acc ->
-        tree = cached({:parse, source}, fn -> unwrap(Ternlo.parse(source), path) end)
+        tree =
+          cached({:parse, Ternlo.BootstrapLexer.active(), source}, fn ->
+            unwrap(Ternlo.parse(source), path)
+          end)
+
         tree = %{tree | fields: Map.put(tree.fields, :queries, queries)}
         key = Imports.name(tree)
 
@@ -47,7 +51,10 @@ defmodule Ternlo.Project do
 
     modules =
       Enum.reduce(bundled, modules, fn {key, {path, source}}, acc ->
-        tree = cached({:parse, source}, fn -> unwrap(Ternlo.parse(source), path) end)
+        tree =
+          cached({:parse, Ternlo.BootstrapLexer.active(), source}, fn ->
+            unwrap(Ternlo.parse(source), path)
+          end)
 
         Map.put(acc, key, %{
           path: path,
