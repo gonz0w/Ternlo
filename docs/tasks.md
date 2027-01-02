@@ -5,6 +5,7 @@ Use this index with the development preview in your checkout. For an application
 | I want to… | Start here | Runs application code? |
 | --- | --- | --- |
 | Find callers, Result obligations, permissions or actor messages | [Query a checked symbol](analysis.md#query-a-checked-symbol) | No |
+| Check a multi-file edit or find affected tests | [Preview edits](analysis.md#preview-edits-and-find-affected-tests) | No |
 | Diagnose a typo or inspect an editor suggestion | [REST quick fix](#rest-quick-fix) | No |
 | Inspect dependencies, capabilities and the lock | [Verify packages](#verify-packages) | No |
 | Find the next step after a crash | [Warehouse recovery](#warehouse-recovery) | Only the test command |

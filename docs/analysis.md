@@ -77,3 +77,52 @@ PY
 ```
 
 Expect the REST handler and then `web.tests.strict_json`. Append `--snapshot old` to the original CLI query to simulate a stale client. Start again without an offset or snapshot. The [Elixir API](../compiler/lib/ternlo/analysis.ex) returns `{exit_status, report}` from `Ternlo.Analysis.query(path, name, limit: 1)`. It also accepts `buffers:` mapping project-relative paths to editor text. Differing buffers refuse saved results. See the [query tests](../compiler/test/analysis_test.exs).
+
+## Preview edits and find affected tests
+
+From `compiler/` with Python 3.11 or newer and the project toolchain, use a trusted, saved project that passes checking. This local preview checks proposed text in memory. It never saves the edits, loads the application or runs suggested tests. The launcher can still write compiler build files. Use an ordinary project directory or a standalone Ternlo file. Package roots are unsupported because checking edited package sources would also require a new approval review.
+
+### Try a REST signature change
+
+This example inserts a required parameter in [reading](../examples/rest/src/validation.ternlo). It sends the proposal, simulates an outdated snapshot and then tries a harmless space against the current input.
+
+```sh
+python3 - <<'PY'
+import json, subprocess
+root = "../examples/rest"
+cmd = ["bin/ternlo", "query", root, "web.validation.reading"]
+page = json.loads(subprocess.check_output(cmd))
+point = {"line": 14, "character": 45}
+edit = {"path": "src/validation.ternlo", "range": {"start": point, "end": point},
+        "text": ", extra: Int"}
+request = {"schema": 1, "snapshot": page["snapshot"], "edits": [edit]}
+def preview(request):
+    run = subprocess.run(["bin/ternlo", "preview", root],
+                         input=json.dumps(request).encode(), capture_output=True)
+    report = json.loads(run.stdout)
+    print(run.returncode, report.get("error"), report.get("added"), report.get("tests"))
+preview(request)
+preview(dict(request, snapshot="old"))
+preview(dict(request, edits=[dict(edit, text=" ")]))
+PY
+```
+
+1. Expect exit 1 with E1003 at the [REST call](../examples/rest/src/app.ternlo). The call now lacks an argument. Follow `web.tests.strict_json` through `via` to the [test call](../examples/rest/src/tests.ternlo). The first reported error need not be in the edited file.
+2. Expect exit 2 with `stale`. To recover after a real edit, query again, inspect the new source and recalculate all ranges. Never attach a new snapshot to old offsets without checking them.
+3. Expect exit 0, no added diagnostics and test suggestions for both versions. The original file remains unchanged. For a complete three-file rename see the [preview tests](../compiler/test/preview_test.exs).
+
+### Preview contract v1
+
+Send one UTF-8 JSON object to `bin/ternlo preview PROJECT` on stdin, then close stdin. The Elixir entry point `Ternlo.Preview.check(path, request)` accepts the decoded string-keyed map and returns the status and report. Supply exactly these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | Integer 1 |
+| `snapshot` | Opaque ID from a [query](#query-a-checked-symbol) on the same saved sources |
+| `edits` | Array of 1–100 replacements. Each has exactly `path`, `range` and `text`. |
+
+Use exact indexed relative paths with no symlinks. File creation, deletion and moves are unsupported. Each range uses the [UTF-16 coordinates](#diagnostic-contract-v1) of the original text. Equal endpoints insert text. Empty text deletes a span. Ranges must be ordered internally, disjoint and have distinct starting points. The CLI request limit is 1 MiB. Total replacement bytes are also limited to 1 MiB. Keep the checkout stable while checking.
+
+Exit 0 means the checked overlay is valid. Exit 1 with `valid: false` reports the first failed project check under `added`. The original must pass, so `removed` is empty. Exit 1 with `error: rejected` means the saved project already failed. Repair it first. Exit 2 refuses the request or inputs. Check the version, snapshot, path, range boundaries and overlap before resubmitting.
+
+Each `impacted` entry identifies a declaration, a `side` (base or candidate) and source `evidence`. An edit outside one declaration conservatively includes its file. Direct call sites lead back to callers through `via`, one recorded path per declaration. The `tests` list selects test declarations from that graph. Rejected proposals have only base evidence. Suggestions can miss type dependencies, aliases resolved at runtime, generated adapters and external clients. Coverage is always partial. Run the normal checks even if the list is empty.
