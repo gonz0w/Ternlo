@@ -1,0 +1,517 @@
+module bootstrap.resolution
+
+import std.list
+import std.map
+
+// Spans are half-open byte offsets into the owning file.
+pub type Site { text: String, start: Int, stop: Int }
+pub type Demand { target: String, label: String, members: List<Site>, at: Site }
+pub type Use { at: Site, mode: String, prefix: Site, owner: String, field: Site }
+pub type Hint { name: Site, prefix: List<Site>, at: Site, arity: Int }
+pub type Value { kind: String, at: Site, receiver: Site }
+pub type Param { name: Site, at: Site, default_value: Value }
+pub type Decl {
+    name: Site,
+    kind: String,
+    visible: Bool,
+    sealed_flag: Bool,
+    vars: List<String>,
+    labels: List<Site>,
+    signature: List<Hint>,
+    uses: List<Use>,
+    incomplete: Bool,
+    error_tail: Int,
+    pure_flag: Bool,
+    widths: List<Int>,
+    params: List<Param>,
+    value: Value,
+    attributes: List<(Site, List<String>)>,
+    sizes: List<Int>,
+    at: Site,
+    bounds: List<(String, String, Int, Int)>,
+}
+pub type Source { path: String, name: Site, deps: List<Demand>, items: List<Decl>, bundled: Bool }
+pub type Catalog {
+    reserved: List<String>,
+    builtin: Map<String, Int>,
+    operations: Map<String, List<String>>,
+}
+type Scope { aliases: Map<String, String>, names: Map<String, String> }
+pub type Problem { path: String, at: Site, code: String, message: String }
+
+pure fn require(ok: Bool, path: String, at: Site, code: String, message: String) -> Result<Unit, Problem> {
+    if ok { Ok(()) } else { Err(Problem(path: path, at: at, code: code, message: message)) }
+}
+
+pure fn has(xs: List<String>, x: String) -> Bool {
+    list.any(xs, value => value == x)
+}
+
+pure fn lookup(m: Map<String, String>, x: String) -> String {
+    match map.get(m, x) { Some(y) => y, None => x }
+}
+
+pure fn index(sources: List<Source>, c: Catalog, acc: Map<String, Source>) -> Map<String, Source> ! Problem {
+    match sources {
+        [] => acc,
+        [s, ..tail] => {
+            let key = s.name.text
+            require((s.bundled || !has(c.reserved, key)) && !map.contains(acc, key), s.path, s.name, "E4003", "duplicate or reserved module {key}")?
+            index(tail, c, map.put(acc, key, s))?
+        },
+    }
+}
+
+pure fn available(s: Source, scope: Scope, key: String, at: Site) -> Unit ! Problem {
+    let taken = map.contains(scope.names, key) || map.contains(scope.aliases, key) || list.any(s.items, d => d.name.text == key)
+    require(!taken, s.path, at, "E1002", "duplicate import {key}")?
+}
+
+pure fn select_members(s: Source, target: String, members: List<Site>, scope: Scope, api: List<String>, std: Bool) -> Scope ! Problem {
+    match members {
+        [] => scope,
+        [t, ..tail] => {
+            let key = t.text
+            let full = "{target}.{key}"
+            if target == "std.sql" {
+                require(has(api, key), s.path, t, "E9001", "unknown checked query {key}")?
+            } else if std {
+                require(has(api, key), s.path, t, "E1004", "unknown library operation {full}")?
+            } else {
+                require(has(api, key), s.path, t, "E4002", "{full} is not exported")?
+            }
+            available(s, scope, key, t)?
+            let next = Scope(aliases: scope.aliases, names: map.put(scope.names, key, full))
+            select_members(s, target, tail, next, api, std)?
+        },
+    }
+}
+
+pure fn imports(s: Source, deps: List<Demand>, modules: Map<String, Source>, c: Catalog, scope: Scope) -> Scope ! Problem {
+    match deps {
+        [] => scope,
+        [d, ..tail] => {
+            let target = d.target
+            let std = map.contains(c.operations, target)
+            require(std || map.contains(modules, target), s.path, d.at, "E4001", "missing module {target}")?
+            let next = if list.length(d.members) == 0 {
+                available(s, scope, d.label, d.at)?
+                Scope(aliases: map.put(scope.aliases, d.label, target), names: scope.names)
+            } else {
+                let api = match map.get(modules, target) {
+                    Some(m) => list.map(list.filter(m.items, item => item.visible), item => item.name.text),
+                    None => match map.get(c.operations, target) { Some(xs) => xs, None => [] },
+                }
+                select_members(s, target, d.members, scope, api, std)?
+            }
+            imports(s, tail, modules, c, next)?
+        },
+    }
+}
+
+pure fn qualify(path: String, scope: Scope, prefix: Site, name: String) -> String ! Problem {
+    if prefix.text == "" {
+        lookup(scope.names, name)
+    } else {
+        require(map.contains(scope.aliases, prefix.text), path, prefix, "E4001", "unknown module alias")?
+        let target = lookup(scope.aliases, prefix.text)
+        "{target}.{name}"
+    }
+}
+
+type Symbols {
+    types: Map<String, Int>,
+    variants: Map<(String, String), String>,
+    hidden: List<String>,
+    exports: Map<String, List<String>>,
+    libraries: List<String>,
+    constants: Map<String, Value>,
+}
+
+pure fn is_type(kind: String) -> Bool {
+    match kind {
+        "variants" | "record" | "refinement" | "actor" | "supervisor" | "opaque" => true,
+        _ => false,
+    }
+}
+
+pure fn extend(out: Symbols, d: Decl, prefix: String) -> Symbols {
+    let name = "{prefix}{d.name.text}"
+    let types = if is_type(d.kind) { map.put(out.types, name, list.length(d.vars)) } else { out.types }
+    let hidden = if !d.visible { [name, ..out.hidden] } else { out.hidden }
+    let variants = if d.kind == "variants" && (prefix == "" || !d.sealed_flag) {
+        list.fold(d.labels, out.variants, (m, v) => map.put(m, (name, v.text), "{prefix}{v.text}"))
+    } else { out.variants }
+    let constants = if d.kind == "constant" { map.put(out.constants, name, d.value) } else { out.constants }
+    Symbols(..out, constants: constants, types: types, variants: variants, hidden: hidden)
+}
+
+pure fn symbols(s: Source, c: Catalog, modules: Map<String, Source>) -> Symbols {
+    let initial = Symbols(constants: map {}, types: c.builtin, variants: map {}, hidden: [], exports: c.operations, libraries: map.keys(c.operations))
+    let local = list.fold(s.items, initial, (out, d) => extend(out, d, ""))
+    list.fold(s.deps, local, (out, dep) => match map.get(modules, dep.target) {
+        None => out,
+        Some(m) => {
+            let api = list.filter(m.items, item => item.visible)
+            let entries = list.fold(api, out, (acc, item) => extend(acc, item, "{dep.target}."))
+            Symbols(..entries, exports: map.put(entries.exports, dep.target, list.map(api, item => item.name.text)))
+        },
+    })
+}
+
+pure fn variant(path: String, syms: Symbols, owner: String, t: Site) -> String ! Problem {
+    if owner == "ServiceError" || owner == "CallError" { "{owner}.{t.text}" } else {
+        let key = (owner, t.text)
+        require(map.contains(syms.variants, key), path, t, "E1004", "unknown variant on {owner}")?
+        match map.get(syms.variants, key) { Some(name) => name, None => "" }
+    }
+}
+
+pure fn bind(path: String, scope: Scope, syms: Symbols, u: Use) -> String ! Problem {
+    let key = u.at.text
+    if u.mode == "type" {
+        require(u.prefix.text != ".", path, u.prefix, "E4001", "use a module alias")?
+        qualify(path, scope, u.prefix, key)?
+    } else if u.mode == "ctor" {
+        if u.owner != "" {
+            let owner = qualify(path, scope, u.prefix, u.owner)?
+            variant(path, syms, owner, u.at)?
+        } else if u.prefix.text != "" {
+            qualify(path, scope, u.prefix, key)?
+        } else { key }
+    } else {
+        let base = lookup(scope.names, key)
+        if u.field.text != "" && map.contains(scope.aliases, base) {
+            let target = lookup(scope.aliases, base)
+            let full = "{target}.{u.field.text}"
+            full
+        } else if u.mode == "variant" {
+            variant(path, syms, base, u.field)?
+        } else { base }
+    }
+}
+
+pure fn unique(path: String, site: Site, taken: Bool) -> Unit ! Problem {
+    require(!taken, path, site, "E1002", "duplicate declaration or binding '{site.text}'")?
+}
+
+pure fn attribute(path: String, d: Decl, entry: (Site, List<String>)) -> Unit ! Problem {
+    let (at, args) = entry
+    if at.text == "test" && d.kind == "function" && list.length(args) == 0 {
+        let valid = !d.visible && list.length(d.params) == 0 && list.length(d.vars) == 0 && list.length(d.attributes) == 1
+        require(valid, path, at, "E4101", "tests must be private and parameterless")?
+    } else {
+        let derive = at.text == "derive" && (d.kind == "record" || d.kind == "variants")
+        let equal = match args { ["Equal"] => true, _ => false }
+        require(derive && equal, path, at, "E1005", "unsupported attribute")?
+    }
+}
+
+pure fn declare(path: String, c: Catalog, items: List<Decl>, seen: List<String>) -> Unit ! Problem {
+    match items {
+        [] => (),
+        [d, ..tail] => {
+            let attrs = list.traverse(d.attributes, entry => attribute(path, d, entry))?
+            let key = d.name.text
+            unique(path, d.name, key == "Self" || key == "Sendable" || has(seen, key) || map.contains(c.builtin, key))?
+            declare(path, c, tail, [key, ..seen])?
+        },
+    }
+}
+
+pure fn parameter_names(path: String, fields: List<Site>, seen: List<String>) -> List<String> ! Problem {
+    match fields {
+        [] => seen,
+        [f, ..tail] => {
+            unique(path, f, has(seen, f.text))?
+            parameter_names(path, tail, [f.text, ..seen])?
+        },
+    }
+}
+
+// Preorder with explicit arities keeps nested type boundaries unambiguous.
+pub type Signature {
+    key: String,
+    vars: List<String>,
+    shapes: List<(String, Int)>,
+    labels: List<String>,
+    pure_flag: Bool,
+    kind: String,
+    widths: List<Int>,
+    params: List<(String, Site)>,
+    bounds: List<(String, String, Int, Int)>,
+}
+
+pure fn hint_name(path: String, scope: Scope, h: Hint) -> String ! Problem {
+    match h.prefix {
+        [] => lookup(scope.names, h.name.text),
+        [first, ..tail] => {
+            require(list.length(tail) == 0, path, h.at, "E4001", "use a module alias")?
+            qualify(path, scope, first, h.name.text)?
+        },
+    }
+}
+
+pure fn rewrite(path: String, scope: Scope, syms: Symbols, d: Decl) -> List<String> ! Problem {
+    let names = list.traverse(d.signature, h => hint_name(path, scope, h))?
+    list.traverse(d.uses, u => bind(path, scope, syms, u))?
+}
+
+pure fn shape(path: String, scope: Scope, syms: Symbols, vars: List<String>, h: Hint) -> (String, Int) ! Problem {
+    let name = hint_name(path, scope, h)?
+    match name {
+        "#tuple" | "#transition" | "fn" | "pure fn" | "_" => (name, h.arity),
+        _ => {
+            let param = has(vars, name)
+            require(param || map.contains(syms.types, name), path, h.at, "E1004", "unknown type '{name}'")?
+            let n = match map.get(syms.types, name) { Some(v) => v, None => 0 }
+            let key = if param { "${name}" } else { name }
+            require(h.arity == n, path, h.at, "E1003", "{key} expects {n} type arguments")?
+            (key, n)
+        },
+    }
+}
+
+pure fn defaults(path: String, scope: Scope, syms: Symbols, params: List<Param>, optional: Bool) -> List<(String, Site)> ! Problem {
+    match params {
+        [] => [],
+        [p, ..tail] => {
+            let v = p.default_value
+            let present = v.kind != ""
+            require(!optional || present, path, p.at, "E1003", "required parameter follows a default")?
+            let qualified = v.kind == "member" && map.contains(scope.aliases, v.receiver.text)
+            let frozen = if v.kind == "reference" || qualified {
+                let key = if qualified {
+                    qualify(path, scope, v.receiver, v.at.text)?
+                } else { lookup(scope.names, v.at.text) }
+                require(map.contains(syms.constants, key), path, v.at, "E2002", "default requires a constant")?
+                match map.get(syms.constants, key) { Some(c) => c, None => v }
+            } else { v }
+            require(!present || frozen.kind == "literal" || frozen.kind == "unit", path, frozen.at, "E2002", "default requires a literal constant")?
+            let rest = defaults(path, scope, syms, tail, present)?
+            [(p.name.text, frozen.at), ..rest]
+        },
+    }
+}
+
+pure fn signature(path: String, scope: Scope, syms: Symbols, d: Decl, raw: List<(String, Int)>) -> Signature ! Problem {
+    let checked = list.traverse(d.bounds, bounds => {
+        let (base, measure, lo, hi) = bounds
+        let valid = (base == "Int" && measure == "value") || (base == "String" && measure == "length" && lo >= 0)
+        require(valid && lo <= hi && list.length(d.vars) == 0, path, d.at, "E2201", "invalid refinement interval or base")
+    })?
+    let shapes = if d.error_tail < 0 { raw } else {
+        let before = list.take(raw, d.error_tail)
+        let after_types = list.drop(raw, d.error_tail)
+        list.fold(list.reverse(before), [("Result", 2), ..after_types], (xs, x) => [x, ..xs])
+    }
+    let params = defaults(path, scope, syms, d.params, false)?
+    Signature(bounds: d.bounds, params: params, key: d.name.text, vars: list.map(d.vars, x => "${x}"), shapes: shapes,
+        labels: list.map(d.labels, f => f.text), pure_flag: d.pure_flag, kind: d.kind, widths: d.widths)
+}
+
+pure fn visible(path: String, syms: Symbols, scope: Scope, hints: List<Hint>) -> Unit ! Problem {
+    match hints {
+        [] => (),
+        [h, ..tail] => {
+            let name = hint_name(path, scope, h)?
+            require(!has(syms.hidden, name), path, h.name, "E1007", "public declaration exposes private type '{name}'")?
+            visible(path, syms, scope, tail)?
+        },
+    }
+}
+
+// Check each label immediately before its own payload. A later duplicate
+// must not mask the first type error in a previous field or constructor.
+pure fn groups(
+    path: String, scope: Scope, syms: Symbols, d: Decl,
+    rows: List<(Site, Int)>, hints: List<Hint>, seen: List<String>, acc: List<(String, Int)>,
+) -> (List<String>, List<(String, Int)>) ! Problem {
+    match rows {
+        [] => (seen, list.reverse(acc)),
+        [(at, n), ..tail] => {
+            unique(path, at, has(seen, at.text) || (d.kind == "variants" && map.contains(syms.types, at.text)))?
+            let batch = list.traverse(list.take(hints, n), h => shape(path, scope, syms, d.vars, h))?
+            let next = list.fold(batch, acc, (xs, x) => [x, ..xs])
+            groups(path, scope, syms, d, tail, list.drop(hints, n), [at.text, ..seen], next)?
+        },
+    }
+}
+
+pure fn register(path: String, scope: Scope, syms: Symbols, items: List<Decl>, ctors: List<String>, acc: List<Signature>) -> (List<Signature>, List<String>) ! Problem {
+    match items {
+        [] => (list.reverse(acc), ctors),
+        [d, ..tail] => {
+            require(!d.visible || !d.incomplete, path, d.name, "E1003", "public functions require a complete signature")?
+            let (next, raw) = if d.kind == "variants" || d.kind == "record" {
+                let seen = if d.kind == "variants" { ctors } else { [] }
+                let (names, values) = groups(path, scope, syms, d, list.zip(d.labels, d.sizes), d.signature, seen, [])?
+                (if d.kind == "variants" { names } else { ctors }, values)
+            } else {
+                let values = list.traverse(d.signature, h => shape(path, scope, syms, d.vars, h))?
+                (ctors, values)
+            }
+            let sig = signature(path, scope, syms, d, raw)?
+            register(path, scope, syms, tail, next, [sig, ..acc])?
+        },
+    }
+}
+
+type Body { at: Site, needs_signature: Bool, deps: List<String> }
+
+pure fn recursive(path: String, stack: List<Body>, key: String) -> Unit ! Problem {
+    match stack {
+        [] => (),
+        [b, ..tail] => {
+            if b.at.text == key { () } else {
+                require(!b.needs_signature, path, b.at, "E1003", "constant cycle or missing recursive signature")?
+                recursive(path, tail, key)?
+            }
+        },
+    }
+}
+
+pure fn order(path: String, names: List<String>, bodies: Map<String, Body>, stack: List<Body>, done: List<String>) -> List<String> ! Problem {
+    match names {
+        [] => done,
+        [name, ..tail] => {
+            let next = match map.get(bodies, name) {
+                None => done,
+                Some(b) => if has(done, name) { done } else if list.any(stack, v => v.at.text == name) {
+                    require(!b.needs_signature, path, b.at, "E1003", "constant cycle or missing recursive signature")?
+                    recursive(path, stack, name)?
+                    done
+                } else {
+                    let visited = order(path, b.deps, bodies, [b, ..stack], done)?
+                    [name, ..visited]
+                },
+            }
+            order(path, tail, bodies, stack, next)?
+        },
+    }
+}
+
+pub type Resolved {
+    path: String,
+    imports_used: List<String>,
+    bindings: List<List<String>>,
+    signatures: List<Signature>,
+    evaluation: List<String>,
+    exports: List<Signature>,
+}
+
+// An imported opaque type retains its identity and parameters only.
+pure fn exported(s: Source, sig: Signature, d: Decl) -> Signature {
+    let key = "{s.name.text}.{sig.key}"
+    if d.sealed_flag {
+        Signature(..sig, key: key, kind: "opaque", bounds: [], shapes: [], labels: [], widths: [])
+    } else {
+        let shapes = list.map(sig.shapes, pair => {
+            let (name, arity) = pair
+            if list.any(s.items, item => item.visible && item.name.text == name) {
+                ("{s.name.text}.{name}", arity)
+            } else { pair }
+        })
+        let names = if d.kind == "variants" {
+            list.map(sig.labels, x => "{s.name.text}.{x}")
+        } else { sig.labels }
+        Signature(..sig, key: key, shapes: shapes, labels: names)
+    }
+}
+
+pure fn surface(s: Source, d: Decl, ctors: List<String>, syms: Symbols, scope: Scope) -> Unit ! Problem {
+    unique(s.path, d.name, has(ctors, d.name.text))?
+    if d.visible && !d.sealed_flag { visible(s.path, syms, scope, d.signature)? } else { () }
+}
+
+// Qualified value members are checked only after declarations and cycles.
+pure fn member(path: String, scope: Scope, syms: Symbols, u: Use) -> Unit ! Problem {
+    let base = lookup(scope.names, u.at.text)
+    if u.field.text == "" || !map.contains(scope.aliases, base) { () } else {
+        let target = lookup(scope.aliases, base)
+        let full = "{target}.{u.field.text}"
+        let api = match map.get(syms.exports, target) { Some(xs) => xs, None => [] }
+        if target == "std.sql" {
+            require(has(api, u.field.text), path, u.field, "E9001", "unknown checked query {u.field.text}")?
+        } else {
+            let message = if has(syms.libraries, target) { "unknown library operation {full}" } else { "unknown name '{full}'" }
+            require(has(api, u.field.text), path, u.field, "E1004", message)?
+        }
+    }
+}
+
+pure fn resolve(s: Source, modules: Map<String, Source>, c: Catalog) -> Resolved ! Problem {
+    let scope = imports(s, s.deps, modules, c, Scope(aliases: map {}, names: map {}))?
+    let syms = symbols(s, c, modules)
+    let uses = list.traverse(s.items, d => rewrite(s.path, scope, syms, d))?
+    declare(s.path, c, s.items, [])?
+    let checked = list.traverse(s.items, d => {
+        let duplicate = list.any(d.vars, x => map.contains(syms.types, x) || list.length(list.filter(d.vars, y => y == x)) > 1)
+        unique(s.path, d.name, duplicate)
+    })?
+    let initial = ["Ok", "Err", "Some", "None", "JNull", "JBool", "JInt", "JFloat", "JString", "JArray", "JObject"]
+    let (sigs, ctors) = register(s.path, scope, syms, s.items, initial, [])?
+    let exposed = list.traverse(s.items, d => surface(s, d, ctors, syms, scope))?
+    let roots = list.map(s.items, d => d.name.text)
+    let empty: Map<String, Body> = map {}
+    let bodies = list.fold(list.zip(s.items, uses), empty, (acc, pair) => {
+        let (d, refs) = pair
+        if d.kind == "function" || d.kind == "constant" {
+            let deps = list.map(list.filter(list.zip(d.uses, refs), entry => {
+                let (u, value) = entry
+                u.mode != "ctor" && u.mode != "type"
+            }), entry => {
+                    let (u, value) = entry
+                    value
+                })
+            map.put(acc, d.name.text, Body(at: d.name, needs_signature: d.incomplete || d.kind == "constant", deps: deps))
+        } else { acc }
+    })
+    let ordered = order(s.path, roots, bodies, [], [])?
+    let keys = list.fold(map.keys(scope.aliases), map.keys(scope.names), (xs, x) => [x, ..xs])
+    let functions = list.map(list.filter(s.items, item => item.kind == "function"), item => item.name.text)
+    let taken = list.fold(functions, keys, (xs, x) => [x, ..xs])
+    let parameters = list.traverse(s.items, item => parameter_names(s.path, list.map(item.params, p => p.name), taken))?
+    let members = list.traverse(s.items, item => list.traverse(item.uses, u => member(s.path, scope, syms, u)))?
+    let api = list.fold(list.zip(s.items, sigs), [], (acc, pair) => {
+        let (d, sig) = pair
+        if d.visible { [exported(s, sig, d), ..acc] } else { acc }
+    })
+    Resolved(exports: list.reverse(api), path: s.path, imports_used: keys, bindings: uses, signatures: sigs, evaluation: list.reverse(ordered))
+}
+
+type Progress { done: List<String>, outputs: List<Resolved> }
+
+pure fn visit(keys: List<String>, modules: Map<String, Source>, c: Catalog, stack: List<String>, state: Progress) -> Progress ! Problem {
+    match keys {
+        [] => state,
+        [key, ..tail] => {
+            let next = match map.get(modules, key) {
+                None => state,
+                Some(s) => if has(state.done, key) { state } else {
+                    require(!has(stack, key), s.path, s.name, "E4003", "import cycle through {key}")?
+                    let deps = list.map(s.deps, d => d.target)
+                    let prior = visit(deps, modules, c, [key, ..stack], state)?
+                    let checked = resolve(s, modules, c)?
+                    Progress(done: [key, ..prior.done], outputs: [checked, ..prior.outputs])
+                },
+            }
+            visit(tail, modules, c, stack, next)?
+        },
+    }
+}
+
+pure fn project(sources: List<Source>, keys: List<String>, c: Catalog) -> List<Resolved> ! Problem {
+    let modules = index(sources, c, map {})?
+    let final_state = visit(keys, modules, c, [], Progress(done: [], outputs: []))?
+    list.reverse(final_state.outputs)
+}
+
+pub type Outcome { Success(List<Resolved>), Failure(Problem) }
+
+pub pure fn analyze(sources: List<Source>, keys: List<String>, c: Catalog) -> Outcome {
+    match project(sources, keys, c) {
+        Ok(xs) => Success(xs),
+        Err(e) => Failure(e),
+    }
+}
