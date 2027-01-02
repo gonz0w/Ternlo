@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+Read [how to scan raw UTF-8](M21-UTF8.md) with checked byte patterns and recover original token text.
+
 See the [bootstrap baseline](M21-BASELINE.md) for startup, lexer and build costs before the first compiler port.
 
 Run the [lexer differential harness](M21-DIFFERENTIAL.md) to compare physical tokens and diagnostics against the pinned Elixir reference.

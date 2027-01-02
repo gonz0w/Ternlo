@@ -1,0 +1,46 @@
+module audit.bytes
+
+pub type Step {
+    End,
+    Invalid,
+    Scalar(Int, Int, Bytes),
+}
+
+pure fn continuation(b: Int) -> Bool {
+    b >= 128 && b <= 191
+}
+
+// Exclude overlong forms, surrogates and values beyond U+10FFFF.
+pub pure fn step(input: Bytes) -> Step {
+    match input {
+        <<a: u8, ..rest>> if a < 128 => Scalar(a, 1, rest),
+        <<a: u8, b: u8, ..rest>> if a >= 194 && a <= 223 && continuation(b) =>
+        Scalar((a - 192) * 64 + b - 128, 2, rest),
+        <<a: u8, b: u8, c: u8, ..rest>> if a >= 224 && a <= 239 && continuation(b) && continuation(c) =>
+        if (a == 224 && b < 160) || (a == 237 && b >= 160) {
+            Invalid
+        } else {
+            Scalar((a - 224) * 4096 + (b - 128) * 64 + c - 128, 3, rest)
+        },
+        <<a: u8, b: u8, c: u8, d: u8, ..rest>> if a >= 240 && a <= 244 && continuation(b) && continuation(c) && continuation(d) =>
+        if (a == 240 && b < 144) || (a == 244 && b >= 144) {
+            Invalid
+        } else {
+            Scalar((a - 240) * 262144 + (b - 128) * 4096 + (c - 128) * 64 + d - 128, 4, rest)
+        },
+        <<_: u8, .._>> => Invalid,
+        _ => End,
+    }
+}
+
+pure fn advance(input: Bytes, pos: Int) -> Result<Int, Int> {
+    match step(input) {
+        End => Ok(pos),
+        Invalid => Err(pos),
+        Scalar(_, width, rest) => advance(rest, pos + width),
+    }
+}
+
+pub pure fn walk(input: Bytes) -> Result<Int, Int> {
+    advance(input, 0)
+}
