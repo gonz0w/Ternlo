@@ -10,11 +10,13 @@ HERE = Path(__file__).resolve().parent
 INPUTS = ("Core.lean", "Contract.lean", "Examples.lean", "lean-toolchain", "probe.ternlo",
           "Safety.lean", "SafetyContract.lean", "SafetyExamples.lean", "check_cases.exs",
           "Transfers.lean", "TransfersContract.lean", "TransfersExamples.lean",
-          "Actors.lean", "ActorsContract.lean", "ActorsExamples.lean")
+          "Actors.lean", "ActorsContract.lean", "ActorsExamples.lean",
+          "Saga.lean", "SagaContract.lean", "SagaExamples.lean")
 OBLIGATIONS = ("Ternlo.sound", "Ternlo.complete")
 SAFETY = ("Safety.lookup", "Safety.progress", "Safety.preservation",
           "Safety.covered", "Safety.uncovered", "Safety.matching")
 TRANSFERS = ("Results.conserved", "Authority.pureSilent", "Authority.authorized")
+SAGA = ("Saga.conservation", "Saga.once")
 ACTORS = ("Protocol.enqueue", "Protocol.receiveTyped", "Protocol.stale",
           "Protocol.dispatch", "History.resume", "History.contiguous", "History.cold")
 
@@ -97,3 +99,4 @@ if __name__ == "__main__":
     compare_cases(check(HERE, SAFETY, "Safety"))
     check(HERE, TRANSFERS, "Transfers")
     check(HERE, ACTORS, "Actors")
+    check(HERE, SAGA, "Saga")

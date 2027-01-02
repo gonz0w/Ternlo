@@ -70,6 +70,10 @@ defmodule Ternlo.SagaTest do
     """)
   end
 
+  test "recover either side of each commit and retry under reordered acknowledgements" do
+    run(File.read!("test/schedules/saga.erl"))
+  end
+
   test "all routes conserve stock at the capacity and availability boundaries" do
     run("""
     lists:foreach(fun({I,J,N}) ->
