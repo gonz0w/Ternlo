@@ -2,8 +2,8 @@
 
 The [Ternlo parser](ops/self_hosting/frontend/declarations.ternlo) reads
 [logical tokens](M22-LAYOUT.md) from a complete module, including EOF.
-The bootstrap compiler still uses the [Elixir parser](lib/ternlo/parser.ex)
-with either lexer.
+The [opt-in frontend](M22-INTEGRATION.md) uses this parser. The default
+and scanner-only builds keep the [Elixir parser](lib/ternlo/parser.ex).
 
 Consider this signature and body.
 
@@ -82,5 +82,4 @@ delimiters, all example modules, the frontend sources and the
 the first differing field or list position.
 
 The [Lean checks](../verification/README.md) cover separate models.
-Parser evidence is limited to the tested cases. Compiler client selection
-and recovery are tracked in [#113](https://github.com/gonz0w/Ternlo/issues/113).
+Parser evidence is limited to the tested cases. See [compiler clients and recovery](M22-INTEGRATION.md).

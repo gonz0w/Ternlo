@@ -8,20 +8,28 @@ defmodule Mix.Tasks.Ternlo.Build do
   def build(args, worker) do
     {options, paths} =
       OptionParser.parse!(args,
-        strict: [out: :string, cache: :string, jobs: :integer, lexer: [:string, :keep]]
+        strict: [
+          out: :string,
+          cache: :string,
+          jobs: :integer,
+          lexer: [:string, :keep],
+          frontend: [:string, :keep]
+        ]
       )
 
     if length(paths) != 1,
       do:
         Mix.raise(
-          "usage: ternlo build [--lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PATH"
+          "usage: ternlo build [--frontend elixir|ternlo | --lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PATH"
         )
 
-    mode =
-      case Keyword.get_values(options, :lexer) do
-        [] -> "elixir"
-        [name] -> name
-        _ -> Mix.raise("specify --lexer only once")
+    {select, mode} =
+      case {Keyword.get_values(options, :lexer), Keyword.get_values(options, :frontend)} do
+        {[], []} -> {&Ternlo.BootstrapLexer.with_lexer/2, "elixir"}
+        {[name], []} -> {&Ternlo.BootstrapLexer.with_lexer/2, name}
+        {[], [name]} -> {&Ternlo.BootstrapLexer.with_frontend/2, name}
+        {_, []} -> Mix.raise("specify --lexer only once")
+        _ -> Mix.raise("choose one --frontend or --lexer option")
       end
 
     dir = options[:out] || "_build/ternlo"
@@ -29,7 +37,7 @@ defmodule Mix.Tasks.Ternlo.Build do
 
     {us, files} =
       :timer.tc(fn ->
-        Ternlo.BootstrapLexer.with_lexer(mode, fn ->
+        select.(mode, fn ->
           Ternlo.Artifacts.files(hd(paths), nil,
             cache: cache,
             worker: worker,
