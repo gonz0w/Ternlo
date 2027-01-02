@@ -1,0 +1,163 @@
+module lexer.literals
+
+import std.list
+import lexer.spans.{ Location, Reason }
+import lexer.utf8.{ Step, step }
+
+pub type Cursor {
+    input: Bytes,
+    loc: Location,
+}
+
+pub pure fn skip(p: Cursor, rest: Bytes, n: Int) -> Cursor {
+    let pos = p.loc.start + n
+    Cursor(input: rest, loc: Location(start: pos, stop: pos, line: p.loc.line, column: p.loc.column + n))
+}
+
+pure fn move(p: Cursor, c: Int, width: Int, rest: Bytes) -> Cursor {
+    let pos = p.loc.start + width
+    let line = if c == 10 { p.loc.line + 1 } else { p.loc.line }
+    let col = if c == 10 { 1 } else { p.loc.column + 1 }
+    Cursor(input: rest, loc: Location(start: pos, stop: pos, line: line, column: col))
+}
+
+pub pure fn comment(p: Cursor) -> Result<Cursor, Reason> {
+    match step(p.input) {
+        Step.End => Ok(p),
+        Step.Invalid => Err(Reason.BadComment),
+        Step.Scalar(c, _, _) if c == 10 || c == 13 => Ok(p),
+        Step.Scalar(c, n, rest) => comment(move(p, c, n, rest)),
+    }
+}
+
+pub pure fn raw(p: Cursor) -> Result<Cursor, Reason> {
+    match step(p.input) {
+        Step.End => Err(Reason.Unterminated),
+        Step.Invalid => Err(Reason.BadString),
+        Step.Scalar(c, _, _) if c == 10 || c == 13 => Err(Reason.Unterminated),
+        Step.Scalar(34, _, rest) => Ok(skip(p, rest, 1)),
+        Step.Scalar(c, n, rest) => raw(move(p, c, n, rest)),
+    }
+}
+
+type Mode {
+    Code,
+    Quoted,
+    Escaped,
+}
+
+// Locate the boundary before rejecting malformed bytes, as in the reference.
+pure fn boundary(p: Cursor, depth: Int, mode: Mode, valid: Bool) -> Result<Cursor, Reason> {
+    match step(p.input) {
+        Step.End => match mode {
+            Code => Err(Reason.OpenInterpolation),
+            Quoted => Err(Reason.InnerString),
+            Escaped => Err(Reason.InnerString),
+        },
+        Step.Invalid => match p.input {
+            <<_: u8, ..tail>> => boundary(skip(p, tail, 1), depth, match mode { Code => Code, Quoted => Quoted, Escaped => Quoted, }, false),
+            _ => Err(Reason.BadInterpolation),
+        },
+        Step.Scalar(c, n, rest) => {
+            let next = move(p, c, n, rest)
+            match mode {
+                Escaped => boundary(next, depth, Quoted, valid),
+                Quoted => match c {
+                    92 => boundary(next, depth, Escaped, valid),
+                    34 => boundary(next, depth, Code, valid),
+                    _ => boundary(next, depth, Quoted, valid),
+                },
+                Code => match c {
+                    34 => boundary(next, depth, Quoted, valid),
+                    123 if depth >= 128 => Err(Reason.InterpolationLimit),
+                    123 => boundary(next, depth + 1, Code, valid),
+                    125 if depth > 0 => boundary(next, depth - 1, Code, valid),
+                    125 => if valid { Ok(next) } else { Err(Reason.BadInterpolation) },
+                    _ => boundary(next, depth, Code, valid),
+                },
+            }
+        },
+    }
+}
+
+// Keep only nonblank text-line prefixes. Interpolated code is a separate
+// segment and cannot supply indentation for the closing delimiter.
+type Indent {
+    blank: Bool,
+    prefix: List<Int>,
+    lines: List<List<Int>>,
+}
+
+pure fn whitespace(c: Int) -> Bool {
+    (c >= 9 && c <= 13) || c == 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+}
+
+pure fn note(state: Indent, c: Int) -> Indent {
+    match c {
+        10 => Indent(blank: true, prefix: [], lines: state.lines),
+        _ if !state.blank => state,
+        _ if whitespace(c) => Indent(blank: true, prefix: [c, ..state.prefix], lines: state.lines),
+        _ => Indent(blank: false, prefix: [], lines: [list.reverse(state.prefix), ..state.lines]),
+    }
+}
+
+pure fn starts(line: List<Int>, indent: List<Int>) -> Bool {
+    match indent {
+        [] => true,
+        [first, ..tail] => match line {
+            [c, ..rest] if c == first => starts(rest, tail),
+            _ => false,
+        },
+    }
+}
+
+pure fn fits(lines: List<List<Int>>, indent: List<Int>) -> Bool {
+    match lines {
+        [] => true,
+        [line, ..tail] => if starts(line, indent) { fits(tail, indent) } else { false },
+    }
+}
+
+pure fn close(p: Cursor, state: Indent, interpolated: Bool) -> Result<(String, Cursor), Reason> {
+    if !state.blank {
+        Err(Reason.ClosingLine)
+    } else {
+        if fits(state.lines, list.reverse(state.prefix)) {
+            Ok((if interpolated { "interpolated" } else { "multi" }, p))
+        } else {
+            Err(Reason.Indentation)
+        }
+    }
+}
+
+pure fn body(p: Cursor, multi: Bool, interpolated: Bool, state: Indent) -> Result<(String, Cursor), Reason> {
+    match p.input {
+        <<34: u8, 34: u8, 34: u8, ..tail>> if multi => close(skip(p, tail, 3), state, interpolated),
+        <<34: u8, ..tail>> if !multi => Ok((if interpolated { "interpolated" } else { "string" }, skip(p, tail, 1))),
+        <<92: u8, c: u8, ..tail>> if c == 92 || c == 34 || c == 110 || c == 116 => body(skip(p, tail, 2), multi, interpolated, note(state, 92)),
+        <<92: u8, .._>> => Err(Reason.BadEscape),
+        <<123: u8, 123: u8, ..tail>> => body(skip(p, tail, 2), multi, interpolated, note(state, 123)),
+        <<125: u8, 125: u8, ..tail>> => body(skip(p, tail, 2), multi, interpolated, note(state, 125)),
+        <<125: u8, .._>> => Err(Reason.ClosingBrace),
+        <<123: u8, ..tail>> => match boundary(skip(p, tail, 1), 0, Code, true) {
+            Err(reason) => Err(reason),
+            Ok(next) => body(next, multi, true, Indent(blank: false, prefix: [], lines: state.lines)),
+        },
+        _ => match step(p.input) {
+            Step.Invalid => Err(Reason.BadString),
+            Step.End => Err(Reason.Unterminated),
+            Step.Scalar(c, _, _) if !multi && (c == 10 || c == 13) => Err(Reason.Unterminated),
+            Step.Scalar(c, n, rest) => body(move(p, c, n, rest), multi, interpolated, note(state, c)),
+        },
+    }
+}
+
+pub pure fn quoted(p: Cursor, multi: Bool) -> Result<(String, Cursor), Reason> {
+    let initial = Indent(blank: false, prefix: [], lines: [])
+    match p.input {
+        _ if !multi => body(p, false, false, initial),
+        <<10: u8, .._>> => body(p, true, false, initial),
+        <<13: u8, 10: u8, .._>> => body(p, true, false, initial),
+        _ => Err(Reason.OpeningLine),
+    }
+}

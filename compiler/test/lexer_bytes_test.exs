@@ -1,7 +1,7 @@
 defmodule Ternlo.LexerBytesTest do
   use ExUnit.Case
   alias Ternlo.Lexer
-  @source Path.join(__DIR__, "self_hosting/bytes.ternlo")
+  @source Path.join(__DIR__, "../ops/self_hosting/utf8.ternlo")
 
   # Indices come from a cursor over the same immutable source. Validate
   # only the selected text so later errors cannot mask the current token.
@@ -24,14 +24,14 @@ defmodule Ternlo.LexerBytesTest do
 
   defp run(artifact, data, code) do
     {output, status} =
-      Ternlo.VM.execute([artifact], data, "M = 'audit.bytes', " <> code <> ", halt().")
+      Ternlo.VM.execute([artifact], data, "M = 'lexer.utf8', " <> code <> ", halt().")
 
     assert status == 0, output
     assert output == ""
   end
 
   test "probe imports only arithmetic and module metadata", %{artifact: a} do
-    assert {:ok, {:"audit.bytes", [imports: calls]}} = :beam_lib.chunks(a.beam, [:imports])
+    assert {:ok, {:"lexer.utf8", [imports: calls]}} = :beam_lib.chunks(a.beam, [:imports])
 
     for call <- calls do
       assert call in [
@@ -43,7 +43,7 @@ defmodule Ternlo.LexerBytesTest do
              ]
     end
 
-    refute :code.is_loaded(:"audit.bytes")
+    refute :code.is_loaded(:"lexer.utf8")
   end
 
   test "one scalar preserves an arbitrary suffix and rejects malformed prefixes", %{artifact: a} do

@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+[Run the Ternlo lexer](M21-LEXER.md) against the Elixir reference and trace a token from raw bytes to its source span.
+
 Read [source locations and lexical diagnostics](M21-SPANS.md) for the Ternlo span functions and their reference checks.
 
 See [token streams at the lexer limit](M21-STREAM.md) for typed accumulation, recursive traversal and diagnostic propagation.
