@@ -67,7 +67,8 @@ defmodule Ternlo.Project do
   # Short-lived, process-local compiler session. Include all imported interfaces
   # and the SQL catalog so an edit never reuses a stale dependency.
   defp cached(key, compute) do
-    key = {__MODULE__, key}
+    # Never reuse a parsed or checked tree across scanner lifetimes.
+    key = {__MODULE__, Ternlo.BootstrapLexer.active(), key}
 
     case Process.get(key) do
       nil ->

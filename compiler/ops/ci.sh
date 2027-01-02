@@ -56,6 +56,7 @@ python3 -B ops/hosts/saga_check.py
 python3 -B ops/hosts/test_warehouse_check.py
 python3 -B ops/hosts/warehouse_check.py
 python3 -B ops/self_hosting/test_bootstrap.py
+python3 -B ops/self_hosting/test_integration.py
 python3 -B ops/scorecard/test_score.py
 python3 -B ops/scorecard/test_campaign.py
 python3 -B ops/scorecard/campaign.py
@@ -79,6 +80,7 @@ python3 -B ops/scorecard/test_sensor_profile.py
 python3 -B ops/scorecard/test_resident_drivers.py
 python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
+python3 -B test/tools/bootstrap_lexer.py
 python3 -B test/tools/launcher.py
 python3 -B test/tools/fast_launcher.py
 python3 -B test/tools/freshness.py

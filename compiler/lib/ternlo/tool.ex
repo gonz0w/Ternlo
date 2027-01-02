@@ -15,7 +15,7 @@ defmodule Ternlo.Tool do
   @help """
   Ternlo developer tools
     ternlo check|test|parse PROJECT
-    ternlo build [--out DIR] [--cache DIR] [--jobs N] PROJECT
+    ternlo build [--lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PROJECT
     ternlo plan WEB_PROJECT PLAN_SOURCE
     ternlo profile PROJECT
     ternlo verify PROJECT DIR

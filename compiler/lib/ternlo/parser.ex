@@ -763,7 +763,7 @@ defmodule Ternlo.Parser do
         {:expr, index, code} ->
           start = Ternlo.Lexer.position(token, binary_part(token.text, 0, index))
 
-          case Ternlo.Lexer.scan(code, start) do
+          case Ternlo.BootstrapLexer.scan(code, start) do
             {:ok, tokens} ->
               {item, t} = expr({List.to_tuple(Ternlo.Layout.logical(tokens)), 0})
               if tok(t).kind != :eof, do: fail(t, "expected end of interpolation")
