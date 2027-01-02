@@ -69,6 +69,12 @@ defmodule Ternlo.PersistentTest do
     """)
   end
 
+  test "order-sensitive checkpoint replay separates commit, interruption and untrusted state" do
+    source = String.replace(@counter, "total + amount", "10 * total + amount")
+    assert {:ok, artifact} = Ternlo.compile(source)
+    run_vm([artifact], [], File.read!("test/schedules/checkpoints.erl"))
+  end
+
   test "small reducers inline in private replay but keep their public callbacks" do
     assert {:ok, artifact} = Ternlo.compile(@counter)
 

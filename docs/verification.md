@@ -1,6 +1,6 @@
 # What would a Ternlo 1.0 proof cover?
 
-This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) cover evaluator agreement and fragments of V2–V4. Broader correspondence and V5–V7 remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
+This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) cover evaluator agreement and fragments of V2–V6. Broader correspondence, transfer conservation and V7 remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
 
 For example, a proof that replay reconstructs stock assumes the snapshot contains the state of the correct journal prefix. A host can supply the wrong balance at the right position. Checking the position alone cannot detect that mistake.
 
@@ -40,11 +40,15 @@ Use the [backend control](../compiler/test/backend_test.exs) to exercise both ex
 
 ## V5 · Actor protocols and restart
 
+[Counter proofs and restart evidence](../verification/README.md#actor-protocols-and-restart) cover a single protocol and a bounded supervisor.
+
 For a typed reference to a live compatible actor, prove every checked delivery agrees with the declared send or ask mode, constructor, arity and payload. A normal reply must have the declared type. Compare [actor expansion](../compiler/lib/ternlo/actors.ex), [OTP dispatch](../compiler/src/ternlo_rt.erl) and the [counter tests](../compiler/test/actors_test.exs). Sending `Read()` as a cast fails with `E5002`. Passing a boolean to `Add` fails with `E1001`.
 
 Explore crash, restart, deadline and revocation schedules separately. Record queue and restart bounds, ordering per sender, fairness and the identity each reference denotes. Observe which generation receives a message and which caller receives a reply. Delay an old reply across restart and check that it cannot satisfy a different request. Replay the trace on OTP. Bounded exploration cannot guarantee delivery, termination or freedom from deadlock. Raw mailbox traffic and distributed discovery are outside the typed delivery theorem.
 
 ## V6 · Durable state
+
+[Checkpoint proofs and traces](../verification/README.md#checkpoint-replay) cover contiguous committed histories and valid snapshots.
 
 **Replay.** Assume a total deterministic reducer, a single committed stream, a fixed interval and a checkpoint equal to folding its prefix. Prove folding the remaining contiguous suffix gives the same state and head as cold replay. Compare [generated adapters and runtime tests](../compiler/test/persistent_test.exs) with the [runtime](../compiler/src/ternlo_persistent.erl) and [checkpoint rules](../design/m19-persistent.md). For interval three, use a checkpoint at three and events four and five. Drop four or repeat it and require rejection at head five. A checkpoint at two is invalid. A forged state at three violates the premise.
 
