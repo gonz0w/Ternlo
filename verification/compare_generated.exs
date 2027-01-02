@@ -111,7 +111,7 @@ defmodule CompareGenerated do
     apply(Ternlo.BootstrapLexer, selector, [mode, run])
   end
 
-  def check(selector \\ :with_lexer) when selector in [:with_lexer, :with_frontend] do
+  def check(selector \\ :with_frontend) when selector in [:with_lexer, :with_frontend] do
     # Retain both mutation witnesses independently of future generator changes.
     pairs = [{{{0, 0}, {0, 1}}, true} | C.corpus(@seed)]
     {results, artifact} = compare(selector, "elixir", pairs)

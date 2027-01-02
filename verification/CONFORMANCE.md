@@ -79,11 +79,12 @@ On Apple silicon at bootstrap revision `4d0b9ab`, seed 204 covered 12 generated
 pairs plus one retained pair. Both lexer paths shared the parser and checker.
 The comparison also ran on a separate export of the [#250 frontend
 candidate](https://github.com/gonz0w/Ternlo/commit/2792fd9bb1932977735f61e1a522e5306ef1c165).
-With that interface available, run the following from compiler to select the
-complete frontend explicitly. Missing support fails the command.
+After #250 merged at `22f8647`, the default comparison selects the complete
+frontend. Missing support fails the command. To isolate scanner differences
+while sharing the bootstrap parser, run the following from compiler.
 
 ```sh
-mix run --no-start -r ../verification/compare_generated.exs -e 'CompareGenerated.check(:with_frontend)'
+mix run --no-start -r ../verification/compare_generated.exs -e 'CompareGenerated.check(:with_lexer)'
 ```
 
 Each comparison requires identical valid artifacts including IR, BEAM and
