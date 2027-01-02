@@ -29,6 +29,8 @@ bin/ternlo check ../examples/rest
 
 Look for `Checked` lines including `app.ternlo`. This checks saved sources without running the service. If the project cannot be found, check that `../examples/rest/src` exists from your working directory. For a rejection, start with the reported location and code. See [developer tools](../compiler/TOOLS.md) for build and test commands.
 
+For automation, [check a project as JSON](analysis.md#check-a-project-as-json) and locate the rejected REST call.
+
 ## Trace a diagnostic
 
 ```sh

@@ -174,7 +174,7 @@ defmodule Ternlo.Ecosystem do
             {Imports.name(tree), imports}
 
           {:error, ds} ->
-            Ternlo.CLI.errors(ds, path)
+            Ternlo.CLI.errors(ds, path, data)
             fail("could not parse #{name}")
         end
       end
@@ -334,7 +334,7 @@ defmodule Ternlo.Ecosystem do
           es
 
         {:error, file, ds} ->
-          Ternlo.CLI.errors(ds, file)
+          Ternlo.CLI.errors(ds, file, sources[file])
           fail("package check failed")
       end
 
