@@ -91,11 +91,13 @@ defmodule Ternlo.LexerDifferential do
     if pin.output != digest(expected), do: raise("#{pin.id} reference changed")
 
     case {expected, candidate.(src, loc)} do
-      {{:ok, a}, {:ok, b}} -> compare(pin.id, "token", @token, a, b, 0)
+      {{:ok, a}, {:ok, b}} -> compare_tokens!(pin.id, a, b)
       {{:error, a}, {:error, b}} -> compare(pin.id, "diagnostic", @diagnostic, a, b, 0)
       _ -> raise "#{pin.id} outcome mismatch"
     end
   end
+
+  def compare_tokens!(id, expected, actual), do: compare(id, "token", @token, expected, actual, 0)
 
   defp compare(_, _, _, [], [], _), do: :ok
 
