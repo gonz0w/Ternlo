@@ -4,6 +4,8 @@ Install the VSIX locally with Extensions → Install from VSIX. Set the user set
 
 Open the project folder containing src, then open a .ternlo file. Try hover, definition, references, completion, rename, quick fixes, outline and Format Document. Use the command palette to check, build, test, generate docs or start a REPL. Tasks use files on disk.
 
+[Navigate approved packages](../../compiler/TOOLS.md#navigate-approved-packages) to compare hover with the CLI, jump back to callers, and recover after a lock change. Registry documents open read-only.
+
 To rebuild, run npm ci --ignore-scripts followed by python3 package.py from this directory. The package includes the pinned language client and its dependencies. The Ternlo checkout is separate.
 
 ## Debug Ternlo tests

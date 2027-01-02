@@ -3,9 +3,17 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import shutil
+import tempfile
 
 compiler = Path(__file__).resolve().parents[2]
 root = compiler.parent / ("examples/rest-packages" if "--packages" in sys.argv else "examples/rest")
+registry = "--registry" in sys.argv
+scratch = tempfile.TemporaryDirectory()
+if registry:
+    root = Path(sys.argv[sys.argv.index("--registry")+1]).resolve()
+elif "--packages" in sys.argv:
+    root = shutil.copytree(root, Path(scratch.name).resolve() / "project")
 app = root / "src/app.ternlo"
 text = app.read_text()
 selection = ["--frontend", "ternlo"] if "--frontend" in sys.argv else []
@@ -15,7 +23,7 @@ sequence = 0
 diagnostics = {}
 
 
-def rpc(method, params, notify=False):
+def rpc(method, params, notify=False, reject=False):
     global sequence
     sequence += 1
     packet = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -36,6 +44,9 @@ def rpc(method, params, notify=False):
             data = response["params"]
             diagnostics[data["uri"]] = data["diagnostics"]
             continue
+        if reject:
+            assert response["id"] == sequence and response["error"]["code"] == -32602, response
+            return
         assert response["id"] == sequence and "error" not in response, response
         return response["result"]
 
@@ -47,6 +58,10 @@ def pos(src, target, length=0):
 
 def feature(method, **params):
     return rpc("textDocument/"+method, dict(textDocument=document, **params))
+
+
+def refused(p, name):
+    rpc("textDocument/rename", dict(textDocument=document, position=p, newName=name), reject=True)
 
 
 def change(src, version):
@@ -67,8 +82,67 @@ try:
     assert "List<(Int, Int)>" in feature("hover",position=pos(text,"sql.find",6))["contents"]["value"]
     refs = feature("references",position=p,context={"includeDeclaration":True})
     assert len(refs) >= 3, refs
-    assert len(feature("rename",position=p,newName="parse_reading")["changes"]) >= 3
-    assert feature("prepareRename",position=p)["placeholder"] == "reading"
+    if "--packages" in sys.argv or registry:
+        query = json.loads(subprocess.check_output(
+            [compiler / "bin/ternlo", "query", root, "web.validation.reading"], timeout=60))
+        symbol = query["symbol"]
+
+        def location(item):
+            uri = (root / item["path"]).as_uri()
+            if registry and item["path"].startswith(".ternlo/"):
+                uri = uri.replace("file:", "ternlo-pkg:", 1)
+            return {"uri": uri, "range": item["range"]}
+
+        dep = location(symbol["definition"])
+        assert feature("definition", position=p) == dep
+        hover = feature("hover", position=p)["contents"]["value"]
+        assert symbol["id"] in hover and symbol["signature"] in hover, hover
+        expected = [location(r) for r in query["references"]]
+        assert len(refs) == len(expected)+1 and all(r in refs for r in expected)
+        dependency = {"uri": dep["uri"]}
+        if registry:
+            source = rpc("ternlo/packageSource", dependency)
+            assert "fn reading(" in source
+            assert feature("prepareRename", position=p) is None
+            refused(p, "parse_reading")
+        else:
+            source = (root / symbol["definition"]["path"]).read_text()
+            refused(p, "field")
+        rpc("textDocument/didOpen", {"textDocument": dict(dependency, version=1, text=source)}, True)
+        back = rpc("textDocument/references", {"textDocument": dependency,
+                   "position": dep["range"]["start"], "context": {"includeDeclaration": False}})
+        assert len(back) == len(expected) and all(r in back for r in expected), back
+        if not registry:
+            valid = "\n" + source + "\npub pure fn extra(n: Int) -> Int { n }\n"
+            for version, overlay in enumerate([valid, valid+"("], 2):
+                rpc("textDocument/didChange", {"textDocument": dict(dependency, version=version),
+                    "contentChanges": [{"text": overlay}]}, True)
+                if version == 2:
+                    assert feature("definition", position=p)["range"]["start"]["line"] == dep["range"]["start"]["line"]+1
+                else:
+                    items = feature("completion", position=pos(text, "validate.reading", 9))
+                    assert "extra" in [c["label"] for c in items], items
+                    assert feature("definition", position=p) is None
+                    assert feature("hover", position=p) is None
+                    assert feature("references", position=p, context={"includeDeclaration": True}) == []
+                    assert feature("prepareRename", position=p) is None
+                    refused(p, "parse_reading")
+        rpc("textDocument/didClose", {"textDocument": dependency}, True)
+        for file in ([next((root/".ternlo").glob("*.json"))] if registry else
+                     [root/"ternlo.approved", root/"ternlo.lock"]):
+            saved = file.read_bytes()
+            try:
+                file.unlink()
+                assert feature("definition", position=p) is None
+                assert not feature("completion", position=pos(text, "validate.reading", 9))
+                refused(p, "parse_reading")
+            finally:
+                file.write_bytes(saved)
+            rpc("workspace/didChangeWatchedFiles", {"changes": [{"uri":file.as_uri(),"type":1}]}, True)
+            assert feature("definition", position=p) == dep
+    if not registry:
+        assert len(feature("rename",position=p,newName="parse_reading")["changes"]) >= 3
+        assert feature("prepareRename",position=p)["placeholder"] == "reading"
     assert feature("semanticTokens/full")["data"]
     assert feature("formatting",options={}) == []
     loc = pos(text, "let inserted", 6)
@@ -107,3 +181,4 @@ finally:
     if proc.poll() is None:
         proc.kill()
         proc.wait()
+    scratch.cleanup()

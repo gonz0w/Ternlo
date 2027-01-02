@@ -140,7 +140,39 @@ defmodule Ternlo.LSP do
      end)}
   end
 
-  defp handle(method, p, s), do: {Editor.feature(method, p, s), s}
+  # A virtual URI only names an entry in an already open, verified graph.
+  defp handle("ternlo/packageSource", %{"uri" => "ternlo-pkg:" <> _ = uri}, s) do
+    path = Editor.path(uri)
+
+    source =
+      Enum.find_value(s.indexes, fn {root, index} ->
+        if index && Workspace.registry?(root, path) && index.sources[path] do
+          case analyze(root, %{}) do
+            {:ok, current} -> current.sources[path]
+            _ -> nil
+          end
+        end
+      end)
+
+    if !source, do: throw({:rpc, -32602, "Package source unavailable. Check offline approval."})
+    {source, s}
+  end
+
+  defp handle(method, %{"textDocument" => doc} = p, s) do
+    path = Editor.path(doc["uri"])
+    root = Workspace.root(path, s.root || Path.dirname(path))
+    # Watch notifications may arrive after a request, or never arrive.
+    s =
+      if Workspace.packaged?(root) || s.indexes[root][:lock_digest] do
+        refresh(s, path, root)
+      else
+        s
+      end
+
+    {Editor.feature(method, p, s), s}
+  end
+
+  defp handle(_, _, _), do: throw({:rpc, -32601, "Unsupported method"})
 
   defp refresh(s, path, root) do
     {index, diagnostics} =
@@ -149,18 +181,28 @@ defmodule Ternlo.LSP do
           {i, %{}}
 
         {:error, file, ds} ->
+          previous = s.indexes[root]
+
           fallback =
-            s.indexes[root] ||
+            if previous && !previous.lock_digest && !Workspace.packaged?(root) do
+              previous
+            else
               case analyze(root, %{}) do
-                {:ok, i} -> i
-                _ -> nil
+                {:ok, saved} ->
+                  if previous && previous.lock_digest == saved.lock_digest,
+                    do: previous,
+                    else: saved
+
+                _ ->
+                  nil
               end
+            end
 
           source = s.buffers[file] || Ternlo.CLI.source(file)
           {fallback, %{file => Enum.map(ds, &Editor.diagnostic(source, &1))}}
 
         :invalid ->
-          {s.indexes[root],
+          {nil,
            %{
              path => [
                %{
@@ -168,7 +210,8 @@ defmodule Ternlo.LSP do
                  source: "ternlo",
                  code: "S9001",
                  range: Editor.range("", 0, 0),
-                 message: "Could not load project. Check schema, named SQL and file paths."
+                 message:
+                   "Could not load project. Check offline package cache, lock, approval, schema and file paths."
                }
              ]
            }}
@@ -179,7 +222,7 @@ defmodule Ternlo.LSP do
     for file <- files do
       send_message(%{
         method: "textDocument/publishDiagnostics",
-        params: %{uri: Editor.uri(file), diagnostics: Map.get(diagnostics, file, [])}
+        params: %{uri: Editor.source_uri(root, file), diagnostics: Map.get(diagnostics, file, [])}
       })
     end
 

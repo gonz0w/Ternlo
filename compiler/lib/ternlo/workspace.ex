@@ -14,15 +14,21 @@ defmodule Ternlo.Workspace do
     end
   end
 
+  def packaged?(root),
+    do: Enum.any?(~w(ternlo.json ternlo.lock ternlo.approved), &File.exists?(Path.join(root, &1)))
+
   def root(file, boundary) do
     dir = Path.dirname(file)
 
     cond do
+      Path.basename(dir) == "src" and Path.basename(Path.expand("../../..", dir)) == ".ternlo" ->
+        Path.expand("../../../..", dir)
+
       File.regular?(Path.join(dir, "web.json")) or File.regular?(Path.join(dir, "project.toml")) ->
         dir
 
       Path.basename(dir) == "src" and Path.basename(Path.dirname(Path.dirname(dir))) == "packages" and
-          Ternlo.Ecosystem.active?(Path.expand("../../..", dir)) ->
+          packaged?(Path.expand("../../..", dir)) ->
         Path.expand("../../..", dir)
 
       Path.basename(dir) == "src" ->
@@ -40,29 +46,55 @@ defmodule Ternlo.Workspace do
     do: path == dir or String.starts_with?(path, String.trim_trailing(dir, "/") <> "/")
 
   def sources(root, buffers \\ %{}) do
-    dir = if File.dir?(Path.join(root, "src")), do: Path.join(root, "src"), else: root
-
-    paths =
-      files(root) ++
-        Enum.filter(Map.keys(buffers), &(inside?(&1, dir) and Path.extname(&1) == ".ternlo"))
-
-    base = if Ternlo.Ecosystem.active?(root), do: Ternlo.Ecosystem.verify(root).sources, else: %{}
-
-    Map.new(Enum.uniq(paths ++ Map.keys(base)), fn path ->
-      {path, Map.get_lazy(buffers, path, fn -> base[path] || Ternlo.CLI.source(path) end)}
-    end)
+    {sources, _} = snapshot(root, buffers)
+    sources
   end
+
+  defp snapshot(root, buffers) do
+    if packaged?(root) do
+      plan = Ternlo.Ecosystem.verify(root)
+      base = plan.sources
+
+      sources =
+        Map.new(base, fn {path, saved} ->
+          overlay = Map.get(buffers, path, saved)
+
+          if registry?(root, path) and overlay != saved,
+            do: raise(ArgumentError, "read-only package")
+
+          {path, overlay}
+        end)
+
+      {sources, plan.digest}
+    else
+      dir = if File.dir?(Path.join(root, "src")), do: Path.join(root, "src"), else: root
+
+      paths =
+        files(root) ++
+          Enum.filter(Map.keys(buffers), &(inside?(&1, dir) and Path.extname(&1) == ".ternlo"))
+
+      sources =
+        Map.new(Enum.uniq(paths), fn path ->
+          {path, Map.get_lazy(buffers, path, fn -> Ternlo.CLI.source(path) end)}
+        end)
+
+      {sources, nil}
+    end
+  end
+
+  def registry?(root, path), do: inside?(path, Path.join(root, ".ternlo"))
 
   def queries(root) do
     if File.regular?(Path.join(root, "web.json")), do: Ternlo.CLI.load_queries(root), else: %{}
   end
 
   def analyze(root, buffers \\ %{}) do
-    sources = sources(root, buffers)
+    {sources, digest} = snapshot(root, buffers)
     queries = queries(root)
 
     with {:ok, entries} <- Project.check(sources, queries) do
       index = %{
+        lock_digest: digest,
         defs: %{},
         uses: %{},
         imports: %{},
