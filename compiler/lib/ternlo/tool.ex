@@ -17,6 +17,7 @@ defmodule Ternlo.Tool do
     ternlo check|parse [--frontend elixir|ternlo] PROJECT
     ternlo test PROJECT
     ternlo check [--frontend elixir|ternlo] --json PROJECT  (v1 diagnostics)
+    ternlo query PROJECT MODULE.SYMBOL [--schema 1] [--limit N] [--snapshot ID --offset N]
     ternlo build [--frontend elixir|ternlo | --lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PROJECT
     ternlo plan WEB_PROJECT PLAN_SOURCE
     ternlo profile PROJECT
@@ -64,6 +65,19 @@ defmodule Ternlo.Tool do
   end
 
   defp command(["check", "--json", path]), do: respond(Ternlo.CheckReport.check(path))
+
+  defp command(["query", project, symbol | args]) do
+    {opts, rest, bad} =
+      OptionParser.parse(args,
+        strict: [schema: :integer, snapshot: :string, offset: :integer, limit: :integer]
+      )
+
+    if rest == [] and bad == [] do
+      respond(Ternlo.Analysis.query(project, symbol, opts))
+    else
+      respond(Ternlo.Analysis.error("invalid_options"))
+    end
+  end
 
   defp command(["plan", project, source]), do: IO.puts(Ternlo.Planner.plan(project, source))
   defp command(["profile", root]), do: IO.puts(Ternlo.Planner.profile(root))

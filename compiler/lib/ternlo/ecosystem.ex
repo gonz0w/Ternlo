@@ -431,10 +431,10 @@ defmodule Ternlo.Ecosystem do
   defp effects(xs) when is_list(xs), do: Enum.flat_map(xs, &effects/1)
   defp effects(_), do: []
 
-  defp type_caps({"Remote", _}), do: ["cluster"]
-  defp type_caps({_, args}), do: Enum.flat_map(args, &type_caps/1)
+  def type_caps({"Remote", _}), do: ["cluster"]
+  def type_caps({_, args}), do: Enum.flat_map(args, &type_caps/1)
 
-  defp type_caps(t) do
+  def type_caps(t) do
     List.wrap(
       %{
         "RemoteClassifier" => "cluster",
