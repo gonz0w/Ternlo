@@ -1,6 +1,6 @@
 # What would a Ternlo 1.0 proof cover?
 
-This proposed contract uses the development preview at `9a7747a` as its reference. **No theorem below has been established yet.** Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
+This proposed contract uses the development preview at `9a7747a` as its reference. The [first Lean model](../verification/README.md) checks evaluator agreement for a small fragment. **The V2–V7 claims below remain proof obligations.** Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
 
 For example, a proof that replay reconstructs stock assumes the snapshot contains the state of the correct journal prefix. A host can supply the wrong balance at the right position. Checking the position alone cannot detect that mistake.
 
