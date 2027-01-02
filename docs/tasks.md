@@ -77,7 +77,7 @@ Expect `DAP passed` and a stop count. In [VS Code](../editors/vscode/README.md#d
 
 ## Score a benchmark answer
 
-Use [TernloBench v1](ternlobench.md) from the repository root to score a recovery step or diagnostic code with Python. This local preview accepts answer data only and runs no application.
+Use [TernloBench v1](ternlobench.md) from the repository root to score a recovery step or diagnostic code with Python. This local preview accepts answer data only and runs no application. [Replay the fixture baseline](ternlobench-baseline.md) to compare correct, wrong, late and missing answers.
 
 ## Register a task
 
