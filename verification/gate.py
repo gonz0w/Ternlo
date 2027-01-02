@@ -7,8 +7,11 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-INPUTS = ("Core.lean", "Contract.lean", "Examples.lean", "lean-toolchain", "probe.ternlo")
+INPUTS = ("Core.lean", "Contract.lean", "Examples.lean", "lean-toolchain", "probe.ternlo",
+          "Safety.lean", "SafetyContract.lean", "SafetyExamples.lean", "check_cases.exs")
 OBLIGATIONS = ("Ternlo.sound", "Ternlo.complete")
+SAFETY = ("Safety.lookup", "Safety.progress", "Safety.preservation",
+          "Safety.covered", "Safety.uncovered", "Safety.matching")
 
 
 def inventory(root):
@@ -20,12 +23,13 @@ def record(root):
     (root / "review.sha256").write_text(inventory(root))
 
 
-def check(root, obligations):
+def check(root, obligations, module="Core"):
     if (root / "review.sha256").read_text() != inventory(root):
         raise RuntimeError("stale verification inputs")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for name in ("Core.lean", "Examples.lean", "Contract.lean"):
+        prefix = "" if module == "Core" else module
+        for name in (module + ".lean", prefix + "Examples.lean", prefix + "Contract.lean"):
             shutil.copyfile(root / name, work / name)
 
         def lean(*args, source=None):
@@ -37,14 +41,14 @@ def check(root, obligations):
                 raise RuntimeError(result.stdout)
             return result.stdout.strip()
 
-        lean("-o", "Core.olean", "Core.lean")
-        lean("Contract.lean")
+        lean("-o", module + ".olean", module + ".lean")
+        lean(prefix + "Contract.lean")
         for name in obligations:
-            report = lean("--stdin", source=f"import Core\n#print axioms {name}\n")
+            report = lean("--stdin", source=f"import {module}\n#print axioms {name}\n")
             if report != f"'{name}' does not depend on any axioms":
                 raise RuntimeError(report)
             print(report, flush=True)
-        return lean("Examples.lean")
+        return lean(prefix + "Examples.lean")
 
 
 def compare(expected):
@@ -68,6 +72,14 @@ def compare(expected):
             print(f"{lexer} agrees with Lean on {actual}")
 
 
+def compare_cases(output):
+    lines = output.splitlines()
+    if len(set(lines)) != 9 or len(lines) != 9 or sum(s.startswith("ok:") for s in lines) != 3:
+        raise RuntimeError(f"unexpected coverage corpus: {lines}")
+    subprocess.run(["mix", "run", "--no-start", HERE / "check_cases.exs", *lines],
+                   cwd=HERE.parent / "compiler", check=True, timeout=120)
+
+
 if __name__ == "__main__":
     pin = (HERE / "lean-toolchain").read_text().strip()
     if pin != "leanprover/lean4:v4.37.1":
@@ -77,3 +89,4 @@ if __name__ == "__main__":
         raise RuntimeError(version)
     print(version.strip())
     compare(check(HERE, OBLIGATIONS))
+    compare_cases(check(HERE, SAFETY, "Safety"))
