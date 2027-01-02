@@ -9,7 +9,7 @@ defmodule Ternlo.BootstrapLexerTest do
 pub pure fn test() -> String { "é {1 + 2}" }
 |
     files = %{"probe" => src}
-    assert {:ok, expected} = Project.check(files)
+    assert {:ok, [expected]} = Project.check(files)
 
     port =
       BootstrapLexer.with_lexer("ternlo", fn ->
@@ -19,7 +19,9 @@ pub pure fn test() -> String { "é {1 + 2}" }
         {:output, initial} = Port.info(port, :output)
         assert {:ok, _} = BootstrapLexer.scan(src)
         {:output, before} = Port.info(port, :output)
-        assert {:ok, ^expected} = Project.check(files)
+        assert {:ok, [actual]} = Project.check(files)
+        assert actual.checked.tree == expected.checked.tree
+        refute actual.checked.table == expected.checked.table
         {:output, after_parse} = Port.info(port, :output)
         assert after_parse - before > before - initial
         refute :code.is_loaded(:"lexer.scanner")

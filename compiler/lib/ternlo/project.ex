@@ -6,11 +6,7 @@ defmodule Ternlo.Project do
   def check(sources, queries \\ %{}) do
     modules =
       Enum.reduce(Enum.sort(sources), %{}, fn {path, source}, acc ->
-        tree =
-          cached({:parse, Ternlo.BootstrapLexer.active(), source}, fn ->
-            unwrap(Ternlo.parse(source), path)
-          end)
-
+        tree = cached({:parse, source}, fn -> unwrap(Ternlo.parse(source), path) end)
         tree = %{tree | fields: Map.put(tree.fields, :queries, queries)}
         key = Imports.name(tree)
 
@@ -51,10 +47,7 @@ defmodule Ternlo.Project do
 
     modules =
       Enum.reduce(bundled, modules, fn {key, {path, source}}, acc ->
-        tree =
-          cached({:parse, Ternlo.BootstrapLexer.active(), source}, fn ->
-            unwrap(Ternlo.parse(source), path)
-          end)
+        tree = cached({:parse, source}, fn -> unwrap(Ternlo.parse(source), path) end)
 
         Map.put(acc, key, %{
           path: path,
@@ -74,7 +67,8 @@ defmodule Ternlo.Project do
   # Short-lived, process-local compiler session. Include all imported interfaces
   # and the SQL catalog so an edit never reuses a stale dependency.
   defp cached(key, compute) do
-    key = {__MODULE__, key}
+    # Never reuse a parsed or checked tree across scanner lifetimes.
+    key = {__MODULE__, Ternlo.BootstrapLexer.active(), key}
 
     case Process.get(key) do
       nil ->
