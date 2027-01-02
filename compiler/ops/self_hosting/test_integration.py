@@ -7,6 +7,11 @@ import integration as i
 
 
 class Comparison(unittest.TestCase):
+    def test_archived_report(self):
+        data = json.loads(i.DATA.read_bytes())
+        self.assertEqual(data["revision"], "4dd4e6765a9f3cd4321d5c6fe52e5e3431062f93")
+        self.assertIn(i.report(data), (b.ROOT / "compiler/M21-INTEGRATION.md").read_text())
+
     def test_comparison(self):
         base = json.loads(b.DATA.read_bytes())
         data = dict(base, revision="a"*40, lexer="ternlo")
