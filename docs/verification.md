@@ -1,6 +1,6 @@
 # What would a Ternlo 1.0 proof cover?
 
-This proposed contract uses the development preview at `9a7747a` as its reference. The [first Lean model](../verification/README.md) checks evaluator agreement for a small fragment. **The V2–V7 claims below remain proof obligations.** Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
+This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) check evaluator agreement and a separate typed fragment. The full V2 scope and V3–V7 remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
 
 For example, a proof that replay reconstructs stock assumes the snapshot contains the state of the correct journal prefix. A host can supply the wrong balance at the right position. Checking the position alone cannot detect that mistake.
 
@@ -13,6 +13,8 @@ Compare the [lexer](../compiler/lib/ternlo/lexer.ex), [layout](../compiler/lib/t
 For every claim below, require an accepted, reachable example as well as a negative witness. Some witnesses describe deliberate changes to a model or input for a future check. Existing tests establish what to compare. They cannot establish universal agreement.
 
 ## V2 · Types and pattern coverage
+
+[Checked subset](../verification/README.md#type-safety-and-pattern-coverage) covers lexical bindings, closures, calls, bits, one nested closed variant and unguarded matches. The theorems concern modeled steps and finite coverage. Agreement with the production checker is tested on examples.
 
 **Progress and preservation.** Given type-correct inputs and primitive operations with defined outcomes, prove each closed, typed core expression is terminal or can step. Every step preserves the declared result type and allowed exits. Observe types and terminal outcomes. Relate the [checker](../compiler/lib/ternlo/checker.ex) to the declarative typing rules in both directions where claimed. The [checker cases](../compiler/test/checker_test.exs) accept a recursive chain traversal and reject a reference to another match arm’s local with `E1004`. A rule that lets that binding escape can leave evaluation stuck.
 

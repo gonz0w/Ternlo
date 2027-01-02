@@ -35,3 +35,25 @@ The [gate](gate.py) rebuilds in a fresh directory, treats Lean warnings as error
 If the inventory is stale, inspect the source diff first. Review changes to proof statements and examples against the implementation. From this directory run `python3 -B -c 'import gate; gate.record(gate.HERE)'` to refresh [input digests](review.sha256), then repeat both checks. The inventory detects drift in the paired files. It cannot determine which compiler changes affect semantics. That judgment requires independent review. Each full release rebuilds and compares against its own checkout.
 
 On a missing tool or failed download, restore access to the pinned archive and verify its checksum. Keep failures visible. Never substitute a cached proof result. Revert a defective integration through a reviewed PR. The release job retains the existing main audit and full fallback.
+
+## Type safety and pattern coverage
+
+[Safety.lean](Safety.lean) models a separate typed fragment. It uses bits, a closed box with either no payload or one bit, and functions with captured environments. Local variables use numeric indices after name resolution. Applications, constructor payloads and match scrutinees refer to already bound values. Use a binding to evaluate a compound operand first. A frame saves the remaining body and its lexical environment.
+
+A final state returns a value to an empty stack. Every other well-typed state can step. No error transition absorbs an unbound variable, a call on a bit or a missing arm. Those are stuck states. This fragment has no arithmetic faults, fallible calls, recursive declarations, effects or process steps. It does not extend the integer interpreter above or claim termination.
+
+The [required types](SafetyContract.lean) fix six theorem statements. Environment lookup produces a value of the type at the same index. Progress applies to any safe machine state, including a closed typed term started with an empty environment and stack. Preservation keeps the final result type across each transition, even when the current expression changes type. The [examples](SafetyExamples.lean) follow a closure call through two bindings to a boxed value. A deliberately invalid application rule allows calling a bit. Lean checks that this state can neither step nor finish.
+
+| Model rule | Bootstrap evidence and expected correspondence for [#115](https://github.com/gonz0w/Ternlo/issues/115) |
+| --- | --- |
+| Bit and variable | Resolve parameter and local names before index lookup. The [checker cases](../compiler/test/checker_test.exs) reject references outside a branch. |
+| Bind and resume | Extend the saved environment only for the body. The comparison rejects parameter shadowing with E1002 before lowering. |
+| Lambda and application | The local identity function accepts a bit. A call to an imported Boolean function with an integer fails with E1001. Imported declarations require [resolution](../compiler/lib/ternlo/checker/imports.ex) before checking. |
+| Empty and full | Map the box to Option of Bool. None and Some exhaust the outer constructors. Check the payload type of Some. |
+| Match | Compare [constructor coverage](../compiler/lib/ternlo/checker/coverage.ex) against the finite cases below. All branches must return the same type. |
+
+For unguarded rows, the model searches in source order for each of the three inhabitants. The coverage theorems establish that success selects a body for every value, the chosen pattern belongs to the rows and accepts that value, and a reported missing value selects no body. This checks the finite specification independently of the compiler’s matrix algorithm. It does not verify the algorithm for arbitrary variants.
+
+The [comparison](check_cases.exs) consumes all seven nonempty subsets of the three disjoint patterns and two wildcard controls from Lean. It replays missing witnesses and checks acceptance, diagnostic category and exact byte span. For example, None and Some(false) leave Some(true) uncovered. A separate closed variant case rejects an outer wildcard hiding a missing named constructor even though it covers every current value. Guards, unreachable arms and explicit constructor policy need separate checks beyond the coverage theorem.
+
+Both lexer modes feed the same bootstrap checker. A self-hosted lexer cannot establish agreement between two type checkers. Replay this corpus through the independent checker when [#114](https://github.com/gonz0w/Ternlo/issues/114) and #115 supply that path.
