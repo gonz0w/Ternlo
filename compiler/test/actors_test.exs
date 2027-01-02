@@ -106,6 +106,19 @@ defmodule Ternlo.ActorsTest do
     assert {_, 1} = VM.run([a, a], ["supervisor", "output"])
   end
 
+  test "a delayed reply from a dead generation cannot satisfy a later ask" do
+    source =
+      @counter <>
+        """
+        pub fn launch(g: SupervisorGrant) -> Tree ! CallError { g.start(Tree())? }
+        """
+
+    assert {:ok, artifact} = Ternlo.compile(source)
+    {log, status} = VM.execute([artifact], [], File.read!("test/schedules/generation.erl"))
+    assert status == 0, log
+    assert log =~ "old=7 new=0 stale=unavailable"
+  end
+
   test "M5-02/03/05 clean OTP verifies restart, contention, expiration and revocation", %{
     tmp_dir: dir
   } do

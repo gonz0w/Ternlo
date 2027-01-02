@@ -28,6 +28,14 @@ class Gate(unittest.TestCase):
             "Results.conserved", "Authority.pureSilent", "Authority.authorized",
         })
 
+    def test_actor_gate(self):
+        import gate
+        self.assertIn("Actors.lean", gate.INPUTS)
+        self.assertEqual(set(gate.ACTORS), {
+            "Protocol.enqueue", "Protocol.receiveTyped", "Protocol.stale",
+            "Protocol.dispatch", "History.resume", "History.contiguous", "History.cold",
+        })
+
     def test_missing_input(self):
         import gate
         with tempfile.TemporaryDirectory() as tmp:

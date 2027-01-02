@@ -76,3 +76,27 @@ The [compiler tests](../compiler/test/result_transfer_test.exs) include both nes
 The [import tests](../compiler/test/authority_transfer_test.exs) check a helper through both lexers without loading it. In a separate VM the [launcher](../compiler/src/ternlo_rt.erl) requires both supervisor and output scopes to construct Grants. The [provider tests](../compiler/test/provider_check_test.exs) impose additional forwarding rules. The [loader](../compiler/test/provider_loader_test.exs) exercises revocation and the [broker tests](../compiler/test/otp_broker_test.exs) exercise expiry. The model takes the live decision at the event as an input. It does not prove timers, host issuance, external messages, foreign code, provider implementations or rollback of already admitted work.
 
 Both compiler paths still use one bootstrap checker. Replay the Result and authority cases against the [self-hosted checker](https://github.com/gonz0w/Ternlo/issues/116) before closing the corresponding verification issues.
+
+## Actor protocols and restart
+
+The [Lean model](Actors.lean) fixes a single Counter protocol. A reference names a slot and generation. Given a running match and a valid FIFO, `Protocol.enqueue` preserves validity for a checked cast of Add with one integer or an ask of Read with no arguments. `Protocol.dispatch` supplies a handler transition. `Protocol.receiveTyped` preserves the tail and constrains the outcome to a cast step, an integer reply with the same request ID or a timeout for that ask. `Protocol.stale` excludes earlier generations. Exits are lifecycle events in the separate [supervision model](Supervision.tla). Foreign envelopes lie outside the validity premise. See the [actor](../compiler/test/actors_test.exs) and [mailbox](../compiler/test/mailbox_test.exs) tests. Connecting arbitrary declarations and the self-hosted checker remains work for [#116](https://github.com/gonz0w/Ternlo/issues/116).
+
+Run the local model check with Java on PATH (tested with OpenJDK 26) and the official [TLC 1.8.0 archive](https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar). The runner verifies SHA-256 before starting either model. The release job runs Lean and OTP tests. TLC is a separate local check.
+
+```sh
+python3 -B verification/check_supervision.py /path/to/tla2tools.jar
+```
+
+Each run has one worker, a 512 MiB heap and 120 seconds. Two clients may each issue two asks with nonreused IDs and one active wait per client. Enqueues interleave into a two-place FIFO. Replies may arrive in any order, including after a timeout or crash. A crash discards queued work. Only one restart is allowed, and a client must resolve a fresh reference to address it. Revocation closes admission. Neither crash nor revocation retracts replies already in flight. There is no fairness assumption, wall clock, deadlock check or progress claim.
+
+With request matching disabled for stale replies, breadth-first exploration found this shortest violation in eight steps. Client 1 asks, the worker serves, crashes and restarts, the client times out, resolves again and asks again, then the previous reply satisfies the new wait. With matching enabled, TLC exhausted 4,397 distinct states (17,111 generated) without violating mailbox or reply identity. [Apalache](https://apalache-mc.org/docs/apalache/index.html) could explore symbolic bounded traces for larger domains. We deferred it because TLC completed the finite graph here.
+
+The [OTP schedule](../compiler/test/schedules/generation.erl) uses explicit barriers in a disposable VM for reproducibility without a scheduler plugin. A relay holds the old worker’s actual result 7 across a supervised restart. Both old-reference operations fail. After timeout the relay answers the expired OTP alias before answering the fresh request with 0. The test checks for a leaked reply too. This exercises OTP aliases at the relay boundary and Ternlo generation checks separately. It does not force internal VM delivery order.
+
+## Checkpoint replay
+
+For one immutable committed stream and one pure total deterministic reducer, `History.contiguous` consumes successive versions from the supplied position through the exact head. `History.cold` returns the full fold. `History.resume` gives the same result for any split at a positive interval multiple when the snapshot equals the prefix fold. Version here counts events. The host must ensure a consistent head, atomic publication of committed rows and snapshots, and the same stream, schema and reducer throughout recovery.
+
+The [checkpoint schedule](../compiler/test/schedules/checkpoints.erl) compares generated and runtime paths against a decimal string fold and explicit traces. Cold replay starts with initial, resume starts with snapshot, and only tail rows report applied. Empty and full prefixes work. Invalid snapshot versions fail before replay. Gaps, duplicates, excess and missing rows fail at the last good position. Lean compares the final head after consumption, while OTP rejects an excess row before applying it. Only the result is compared across those semantics. A forged state 999 at version 3 yields 9994 after digit 4, demonstrating why alignment alone is insufficient.
+
+The [persistent test](../compiler/test/persistent_test.exs) models interruption after commit and before notification by stopping at checkpoint 3. Restart rejects a missing fourth row, recovers 1234 with it and rejects a duplicate without changing state. This tests the journal interface. Physical torn writes and host durability remain outside the proof.
