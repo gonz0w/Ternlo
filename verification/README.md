@@ -6,7 +6,7 @@ Two [required statements](Contract.lean) connect a bounded run to the finite clo
 
 ## Compare the frontend paths
 
-The [probe](probe.ternlo) is handwritten and paired with [Lean expressions](Examples.lean). The comparison builds it with both #109 lexer options. Its line breaks and nested blocks exercise layout (#110), its module and signatures exercise declarations (#111), and its bindings, expressions and branches exercise bodies (#112). The build client consumes the result (#113). Both options currently share the rest of the bootstrap frontend. Repeat the comparison as each stage moves to Ternlo.
+The [probe](probe.ternlo) is handwritten and paired with [Lean expressions](Examples.lean). The comparison builds it with both #109 lexer options and the [opt-in Ternlo frontend](../compiler/M22-INTEGRATION.md). Its line breaks and nested blocks exercise layout (#110), its module and signatures exercise declarations (#111), and its bindings, expressions and branches exercise bodies (#112). The build client consumes the result (#113). The lexer-only builds share Elixir layout and parsing. The full frontend build runs Ternlo layout and parsing as well. All three use the same checker and backend.
 
 | Call | Required observation | Reason |
 | --- | --- | --- |

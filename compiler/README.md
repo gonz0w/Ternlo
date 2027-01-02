@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+[Try the Ternlo frontend](M22-INTEGRATION.md) for builds, diagnostics, formatting and the language server, or recover with Elixir.
+
 [Parse declarations, expressions and patterns](M22-DECLARATIONS.md) and compare syntax trees with Elixir.
 
 [Compare logical line layout](M22-LAYOUT.md) in Ternlo and Elixir before parsing.

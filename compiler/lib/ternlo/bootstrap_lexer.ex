@@ -11,12 +11,46 @@ defmodule Ternlo.BootstrapLexer do
     {"utf8", "aabc478fcb01fbf4f9e6c10114fb0ec9e199afdb33eb31d38c169b214a3bb769"},
     {"words", "fc87d1904894356eed257a6265c54bc941e8dcee65e9de6aea55bd0a6c5678a4"}
   ]
+  @frontend [
+    {"frontend/layout", "ec4c12e94fa782650dc9bd6db99492147105cdf8363b218e336fb9634b8a6933"},
+    {"frontend/declarations", "65e25d27ce7f90de359e450a0cbf2e6b63c0db69b59e66d9c389d0ff0f1539d3"}
+  ]
   @kinds Map.new(
            ~w(eof newline doc comment raw string multi interpolated type wildcard keyword name decimal float int duration symbol)a,
            &{Atom.to_string(&1), &1}
          )
 
-  def active, do: Process.get(__MODULE__)
+  def active do
+    port = Process.get(__MODULE__)
+    if port && is_nil(Port.info(port)), do: fail()
+    port
+  end
+
+  def frontend?, do: Process.get({__MODULE__, :frontend}, false) and is_port(active())
+
+  def with_frontend("elixir", fun), do: with_lexer("elixir", fun)
+
+  def with_frontend("ternlo", fun) do
+    if active(), do: fail()
+    Process.put({__MODULE__, :frontend}, true)
+
+    try do
+      isolated(fun)
+    after
+      Process.delete({__MODULE__, :frontend})
+    end
+  end
+
+  def with_frontend(_, _), do: Mix.raise("expected --frontend elixir or --frontend ternlo")
+
+  def request(message) do
+    unless frontend?(), do: fail()
+    bytes = :erlang.term_to_binary(message)
+    if byte_size(bytes) > 16_777_216, do: fail()
+    active() |> exchange(bytes) |> :erlang.binary_to_term([:safe])
+  rescue
+    ArgumentError -> fail()
+  end
 
   def with_lexer(mode, fun) do
     if active(), do: fail()
@@ -29,8 +63,10 @@ defmodule Ternlo.BootstrapLexer do
   end
 
   defp beams do
+    pins = if Process.get({__MODULE__, :frontend}), do: @pins ++ @frontend, else: @pins
+
     sources =
-      Map.new(@pins, fn {name, digest} ->
+      Map.new(pins, fn {name, digest} ->
         file = name <> ".ternlo"
         path = Path.join(@root, file)
         {:ok, %{type: :regular, size: n}} = File.lstat(path)
@@ -43,7 +79,13 @@ defmodule Ternlo.BootstrapLexer do
     {:ok, entries} = Project.check(sources)
     {:ok, modules} = Project.compile(entries)
     index = Map.new(modules, &{&1.name, &1.beam})
-    for {name, _} <- @pins, do: Map.fetch!(index, "lexer." <> name)
+
+    for {name, _} <- pins do
+      key =
+        if String.contains?(name, "/"), do: String.replace(name, "/", "."), else: "lexer." <> name
+
+      Map.fetch!(index, key)
+    end
   rescue
     _ -> fail()
   end
@@ -147,9 +189,8 @@ defmodule Ternlo.BootstrapLexer do
     _ -> fail()
   end
 
-  defp fail,
-    do:
-      Mix.raise(
-        "B1003 Ternlo lexer unavailable or failed. Rebuild explicitly with --lexer elixir."
-      )
+  defp fail do
+    if Process.get({__MODULE__, :frontend}), do: raise(Ternlo.FrontendError)
+    Mix.raise("B1003 Ternlo lexer unavailable or failed. Rebuild explicitly with --lexer elixir.")
+  end
 end

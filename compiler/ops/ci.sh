@@ -81,6 +81,7 @@ python3 -B ops/scorecard/test_resident_drivers.py
 python3 -B ops/scorecard/test_build_phases.py
 python3 -B ops/scorecard/build_phases.py
 python3 -B test/tools/bootstrap_lexer.py
+python3 -B test/tools/bootstrap_frontend.py
 python3 -B test/tools/launcher.py
 python3 -B test/tools/fast_launcher.py
 bin/ternlo-fast prepare
@@ -102,6 +103,10 @@ bin/ternlo test "$root"
 bin/ternlo build --jobs 4 --cache "$out/cache" --out "$out/beam" "$root"
 bin/ternlo build --jobs 4 --cache "$out/cache" --out "$out/warm" "$root"
 diff -r "$out/beam" "$out/warm"
+bin/ternlo build --frontend ternlo --cache "$out/frontend-cache" --out "$out/frontend" "$root"
+bin/ternlo build --frontend ternlo --cache "$out/frontend-cache" --out "$out/frontend-warm" "$root"
+diff -r "$out/beam" "$out/frontend"
+diff -r "$out/frontend" "$out/frontend-warm"
 bin/ternlo verify "$root" "$out/beam"
 bin/ternlo release "$root" "$out/release"
 bin/ternlo release "$root" "$out/rebuilt"
@@ -109,5 +114,6 @@ cmp "$out/release/SHA256SUMS" "$out/rebuilt/SHA256SUMS"
 bin/ternlo release --verify "$root" "$out/release"
 cmp "$root/ternlo.lock" "$out/release/ebin/packages.lock"
 python3 test/tools/lsp.py --packages
+python3 test/tools/lsp.py --packages --frontend
 python3 test/tools/registry.py
 echo "Verified CI output"

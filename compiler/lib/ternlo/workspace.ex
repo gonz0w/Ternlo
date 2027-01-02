@@ -1,6 +1,6 @@
 defmodule Ternlo.Workspace do
   @moduledoc "Read-only project analysis shared by the editor, offline docs and REPL."
-  alias Ternlo.{Node, Lexer, Project, SQL}
+  alias Ternlo.{Node, BootstrapLexer, Project, SQL}
   alias Ternlo.Checker.{Imports, Types}
 
   def files(path) do
@@ -383,7 +383,7 @@ defmodule Ternlo.Workspace do
   end
 
   def valid_name?(name) do
-    case Lexer.scan(name) do
+    case BootstrapLexer.scan(name) do
       {:ok, [%{kind: :name, text: ^name}, %{kind: :eof}]} -> true
       _ -> false
     end

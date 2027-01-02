@@ -14,11 +14,12 @@ defmodule Ternlo.Tool do
 
   @help """
   Ternlo developer tools
-    ternlo check|test|parse PROJECT
-    ternlo check --json PROJECT  (v1 diagnostics)
+    ternlo check|parse [--frontend elixir|ternlo] PROJECT
+    ternlo test PROJECT
+    ternlo check [--frontend elixir|ternlo] --json PROJECT  (v1 diagnostics)
     ternlo query PROJECT MODULE.SYMBOL [--schema 1] [--limit N] [--snapshot ID --offset N]
     ternlo preview PROJECT  (v1 JSON edits on stdin)
-    ternlo build [--lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PROJECT
+    ternlo build [--frontend elixir|ternlo | --lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PROJECT
     ternlo plan WEB_PROJECT PLAN_SOURCE
     ternlo profile PROJECT
     ternlo verify PROJECT DIR
@@ -26,11 +27,11 @@ defmodule Ternlo.Tool do
     ternlo run [--allow-output --allow-supervisor] PROJECT
     ternlo run --release DIR --state DIR [--port N] [--probe] PROJECT
     ternlo release [--verify] PROJECT DIR
-    ternlo format [--check] PATH
+    ternlo format [--frontend elixir|ternlo] [--check] PATH
     ternlo docs [--out DIR] PROJECT
     ternlo repl [PROJECT]
     ternlo pkg help
-    ternlo debug PROJECT\n    ternlo lsp
+    ternlo debug PROJECT\n    ternlo lsp [--frontend elixir|ternlo]
     ternlo explain CODE
     ternlo new [--template app|lib|rest|workspace] DIR
     ternlo generate module|test MODULE [PROJECT]
@@ -38,9 +39,13 @@ defmodule Ternlo.Tool do
 
   def main([cwd | args]) do
     File.cd!(cwd)
-    command(args)
+
+    case command(args) do
+      {:exit_status, status} -> System.halt(status)
+      _ -> :ok
+    end
   rescue
-    e in [Mix.Error, File.Error, OptionParser.ParseError, ArgumentError] ->
+    e in [Ternlo.FrontendError, Mix.Error, File.Error, OptionParser.ParseError, ArgumentError] ->
       IO.puts(:stderr, Exception.message(e))
       System.halt(1)
   end
@@ -50,6 +55,15 @@ defmodule Ternlo.Tool do
 
   defp command(["--version"]),
     do: IO.puts("Ternlo #{Application.spec(:ternlo, :vsn)} • OTP #{System.otp_release()}")
+
+  defp command(["check", "--frontend", mode, "--json", path]),
+    do: respond(Ternlo.CheckReport.check(path, mode))
+
+  # Build selects inside its task so artifacts are published only after worker exit.
+  defp command([task, "--frontend", mode | args]) when task in ~w(check parse format lsp) do
+    if "--frontend" in args, do: Mix.raise("specify --frontend only once")
+    Ternlo.BootstrapLexer.with_frontend(mode, fn -> command([task | args]) end)
+  end
 
   defp command(["check", "--json", path]), do: respond(Ternlo.CheckReport.check(path))
 
@@ -116,7 +130,7 @@ defmodule Ternlo.Tool do
 
   defp respond({status, report}) do
     IO.puts(JSON.encode!(report))
-    if status != 0, do: System.halt(status)
+    {:exit_status, status}
   end
 
   defp new(template, path) when template in ~w(app lib rest workspace) do
