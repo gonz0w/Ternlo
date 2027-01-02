@@ -41,6 +41,16 @@ class Gate(unittest.TestCase):
         self.assertIn("Saga.lean", gate.INPUTS)
         self.assertEqual(set(gate.SAGA), {"Saga.conservation", "Saga.once"})
 
+    def test_lowering_gate(self):
+        import gate
+        self.assertIn("Lowering.lean", gate.INPUTS)
+        self.assertIn("lowering.ternlo", gate.INPUTS)
+        self.assertIn("check_lowering.exs", gate.INPUTS)
+        self.assertEqual(set(gate.LOWERING), {
+            "Lowering.simulation", "Lowering.emission", "Lowering.boundary",
+        })
+        self.assertIn("forms.erl", gate.INPUTS)
+
     def test_missing_input(self):
         import gate
         with tempfile.TemporaryDirectory() as tmp:
