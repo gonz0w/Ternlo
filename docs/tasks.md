@@ -11,7 +11,7 @@ Use this index with the development preview in your checkout. For an application
 
 ## Before running commands
 
-Reading the linked sources needs no toolchain. For commands, use a trusted checkout with the [pinned toolchain](../README.md#run-it-locally). From the repository root run the following once, then stay in `compiler/` for every example. The launcher builds the compiler with Mix and can write build files even for help. None of these examples needs a running database or web service.
+Reading the linked sources needs no toolchain. For compiler commands, use a trusted checkout with the [pinned toolchain](../README.md#run-it-locally). From the repository root run the following once, then stay in `compiler/` through the debugger example. The [benchmark](#score-a-benchmark-answer) runs separately from the repository root. The launcher builds the compiler with Mix and can write build files even for help. None of these examples needs a running database or web service.
 
 ```sh
 cd compiler
@@ -74,6 +74,10 @@ python3 -B ops/hosts/debug_probe.py
 ```
 
 Expect `DAP passed` and a stop count. In [VS Code](../editors/vscode/README.md#debug-ternlo-tests), set a breakpoint on a function declaration before launch. If it stays inactive, check the configured launcher supports `debug` and the tests call that function. Live service attachment is unavailable.
+
+## Score a benchmark answer
+
+Use [TernloBench v1](ternlobench.md) from the repository root to score a recovery step or diagnostic code with Python. This local preview accepts answer data only and runs no application.
 
 ## Register a task
 
