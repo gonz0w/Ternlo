@@ -26,6 +26,9 @@ pub type Decl {
     params: List<Param>,
     value: Value,
     attributes: List<(Site, List<String>)>,
+    sizes: List<Int>,
+    at: Site,
+    bounds: List<(String, String, Int, Int)>,
 }
 pub type Source { path: String, name: Site, deps: List<Demand>, items: List<Decl>, bundled: Bool }
 pub type Catalog {
@@ -139,13 +142,12 @@ pure fn extend(out: Symbols, d: Decl, prefix: String) -> Symbols {
     let variants = if d.kind == "variants" && (prefix == "" || !d.sealed_flag) {
         list.fold(d.labels, out.variants, (m, v) => map.put(m, (name, v.text), "{prefix}{v.text}"))
     } else { out.variants }
-    Symbols(..out, types: types, variants: variants, hidden: hidden)
+    let constants = if d.kind == "constant" { map.put(out.constants, name, d.value) } else { out.constants }
+    Symbols(..out, constants: constants, types: types, variants: variants, hidden: hidden)
 }
 
 pure fn symbols(s: Source, c: Catalog, modules: Map<String, Source>) -> Symbols {
-    let empty: Map<String, Value> = map {}
-    let constants = list.fold(list.filter(s.items, d => d.kind == "constant"), empty, (m, d) => map.put(m, d.name.text, d.value))
-    let initial = Symbols(constants: constants, types: c.builtin, variants: map {}, hidden: [], exports: c.operations, libraries: map.keys(c.operations))
+    let initial = Symbols(constants: map {}, types: c.builtin, variants: map {}, hidden: [], exports: c.operations, libraries: map.keys(c.operations))
     let local = list.fold(s.items, initial, (out, d) => extend(out, d, ""))
     list.fold(s.deps, local, (out, dep) => match map.get(modules, dep.target) {
         None => out,
@@ -217,12 +219,12 @@ pure fn declare(path: String, c: Catalog, items: List<Decl>, seen: List<String>)
     }
 }
 
-pure fn labels(path: String, syms: Symbols, fields: List<Site>, seen: List<String>, ctor: Bool) -> List<String> ! Problem {
+pure fn parameter_names(path: String, fields: List<Site>, seen: List<String>) -> List<String> ! Problem {
     match fields {
         [] => seen,
         [f, ..tail] => {
-            unique(path, f, has(seen, f.text) || (ctor && map.contains(syms.types, f.text)))?
-            labels(path, syms, tail, [f.text, ..seen], ctor)?
+            unique(path, f, has(seen, f.text))?
+            parameter_names(path, tail, [f.text, ..seen])?
         },
     }
 }
@@ -237,6 +239,7 @@ pub type Signature {
     kind: String,
     widths: List<Int>,
     params: List<(String, Site)>,
+    bounds: List<(String, String, Int, Int)>,
 }
 
 pure fn hint_name(path: String, scope: Scope, h: Hint) -> String ! Problem {
@@ -269,7 +272,7 @@ pure fn shape(path: String, scope: Scope, syms: Symbols, vars: List<String>, h: 
     }
 }
 
-pure fn defaults(path: String, syms: Symbols, params: List<Param>, optional: Bool) -> List<(String, Site)> ! Problem {
+pure fn defaults(path: String, scope: Scope, syms: Symbols, params: List<Param>, optional: Bool) -> List<(String, Site)> ! Problem {
     match params {
         [] => [],
         [p, ..tail] => {
@@ -277,26 +280,30 @@ pure fn defaults(path: String, syms: Symbols, params: List<Param>, optional: Boo
             let present = v.kind != ""
             require(!optional || present, path, p.at, "E1003", "required parameter follows a default")?
             let frozen = if v.kind == "reference" {
-                require(map.contains(syms.constants, v.at.text), path, v.at, "E2002", "default requires a constant")?
-                match map.get(syms.constants, v.at.text) { Some(c) => c, None => v }
+                let key = lookup(scope.names, v.at.text)
+                require(map.contains(syms.constants, key), path, v.at, "E2002", "default requires a constant")?
+                match map.get(syms.constants, key) { Some(c) => c, None => v }
             } else { v }
             require(!present || frozen.kind == "literal" || frozen.kind == "unit", path, frozen.at, "E2002", "default requires a literal constant")?
-            let rest = defaults(path, syms, tail, present)?
+            let rest = defaults(path, scope, syms, tail, present)?
             [(p.name.text, frozen.at), ..rest]
         },
     }
 }
 
-pure fn signature(path: String, scope: Scope, syms: Symbols, d: Decl) -> Signature ! Problem {
-    require(!d.visible || !d.incomplete, path, d.name, "E1003", "public functions require a complete signature")?
-    let raw = list.traverse(d.signature, h => shape(path, scope, syms, d.vars, h))?
+pure fn signature(path: String, scope: Scope, syms: Symbols, d: Decl, raw: List<(String, Int)>) -> Signature ! Problem {
+    let checked = list.traverse(d.bounds, bounds => {
+        let (base, measure, lo, hi) = bounds
+        let valid = (base == "Int" && measure == "value") || (base == "String" && measure == "length" && lo >= 0)
+        require(valid && lo <= hi && list.length(d.vars) == 0, path, d.at, "E2201", "invalid refinement interval or base")
+    })?
     let shapes = if d.error_tail < 0 { raw } else {
         let before = list.take(raw, d.error_tail)
         let after_types = list.drop(raw, d.error_tail)
         list.fold(list.reverse(before), [("Result", 2), ..after_types], (xs, x) => [x, ..xs])
     }
-    let params = defaults(path, syms, d.params, false)?
-    Signature(params: params, key: d.name.text, vars: list.map(d.vars, x => "${x}"), shapes: shapes,
+    let params = defaults(path, scope, syms, d.params, false)?
+    Signature(bounds: d.bounds, params: params, key: d.name.text, vars: list.map(d.vars, x => "${x}"), shapes: shapes,
         labels: list.map(d.labels, f => f.text), pure_flag: d.pure_flag, kind: d.kind, widths: d.widths)
 }
 
@@ -311,17 +318,37 @@ pure fn visible(path: String, syms: Symbols, scope: Scope, hints: List<Hint>) ->
     }
 }
 
+// Check each label immediately before its own payload. A later duplicate
+// must not mask the first type error in a previous field or constructor.
+pure fn groups(
+    path: String, scope: Scope, syms: Symbols, d: Decl,
+    rows: List<(Site, Int)>, hints: List<Hint>, seen: List<String>, acc: List<(String, Int)>,
+) -> (List<String>, List<(String, Int)>) ! Problem {
+    match rows {
+        [] => (seen, list.reverse(acc)),
+        [(at, n), ..tail] => {
+            unique(path, at, has(seen, at.text) || (d.kind == "variants" && map.contains(syms.types, at.text)))?
+            let batch = list.traverse(list.take(hints, n), h => shape(path, scope, syms, d.vars, h))?
+            let next = list.fold(batch, acc, (xs, x) => [x, ..xs])
+            groups(path, scope, syms, d, tail, list.drop(hints, n), [at.text, ..seen], next)?
+        },
+    }
+}
+
 pure fn register(path: String, scope: Scope, syms: Symbols, items: List<Decl>, ctors: List<String>, acc: List<Signature>) -> (List<Signature>, List<String>) ! Problem {
     match items {
         [] => (list.reverse(acc), ctors),
         [d, ..tail] => {
-            let next = if d.kind == "variants" {
-                labels(path, syms, d.labels, ctors, true)?
+            require(!d.visible || !d.incomplete, path, d.name, "E1003", "public functions require a complete signature")?
+            let (next, raw) = if d.kind == "variants" || d.kind == "record" {
+                let seen = if d.kind == "variants" { ctors } else { [] }
+                let (names, values) = groups(path, scope, syms, d, list.zip(d.labels, d.sizes), d.signature, seen, [])?
+                (if d.kind == "variants" { names } else { ctors }, values)
             } else {
-                let fields = labels(path, syms, d.labels, [], false)?
-                ctors
+                let values = list.traverse(d.signature, h => shape(path, scope, syms, d.vars, h))?
+                (ctors, values)
             }
-            let sig = signature(path, scope, syms, d)?
+            let sig = signature(path, scope, syms, d, raw)?
             register(path, scope, syms, tail, next, [sig, ..acc])?
         },
     }
@@ -374,7 +401,7 @@ pub type Resolved {
 pure fn exported(s: Source, sig: Signature, d: Decl) -> Signature {
     let key = "{s.name.text}.{sig.key}"
     if d.sealed_flag {
-        Signature(..sig, key: key, kind: "opaque", shapes: [], labels: [], widths: [])
+        Signature(..sig, key: key, kind: "opaque", bounds: [], shapes: [], labels: [], widths: [])
     } else {
         let shapes = list.map(sig.shapes, pair => {
             let (name, arity) = pair
@@ -441,7 +468,7 @@ pure fn resolve(s: Source, modules: Map<String, Source>, c: Catalog) -> Resolved
     let keys = list.fold(map.keys(scope.aliases), map.keys(scope.names), (xs, x) => [x, ..xs])
     let functions = list.map(list.filter(s.items, item => item.kind == "function"), item => item.name.text)
     let taken = list.fold(functions, keys, (xs, x) => [x, ..xs])
-    let parameters = list.traverse(s.items, item => labels(s.path, syms, list.map(item.params, p => p.name), taken, false))?
+    let parameters = list.traverse(s.items, item => parameter_names(s.path, list.map(item.params, p => p.name), taken))?
     let members = list.traverse(s.items, item => list.traverse(item.uses, u => member(s.path, scope, syms, u)))?
     let api = list.fold(list.zip(s.items, sigs), [], (acc, pair) => {
         let (d, sig) = pair

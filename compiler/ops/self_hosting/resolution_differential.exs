@@ -117,17 +117,23 @@ defmodule Ternlo.ResolutionDifferential do
 
     labels = Enum.map(fields(item), &site(&1.fields.name))
 
+    groups =
+      case kind do
+        :record -> Enum.map(f.fields, &hints(&1.fields.type))
+        :variants -> Enum.map(f.variants, fn v -> Enum.flat_map(v.fields.payload, &hints/1) end)
+        _ -> []
+      end
+
+    bounds = if kind == :refinement, do: [{f.base.text, f.measure.text, f.lo, f.hi}], else: []
+
     {types, offset} =
       case kind do
         :function ->
           args = Enum.flat_map(f.params, &hints(&1.fields.type))
           {args ++ hints(f.output) ++ optional(f.error), if(f.error, do: length(args), else: -1)}
 
-        :record ->
-          {Enum.flat_map(f.fields, &hints(&1.fields.type)), -1}
-
-        :variants ->
-          {Enum.flat_map(f.variants, fn v -> Enum.flat_map(v.fields.payload, &hints/1) end), -1}
+        k when k in [:record, :variants] ->
+          {List.flatten(groups), -1}
 
         :constant ->
           {hints(f.type), -1}
@@ -152,7 +158,7 @@ defmodule Ternlo.ResolutionDifferential do
          end)
 
        {site(attr, attr.fields.name.text), args}
-     end)}
+     end), Enum.map(groups, &length/1), site(item), bounds}
   end
 
   defp value(nil), do: {:Value, "", site(nil)}
@@ -313,8 +319,16 @@ defmodule Ternlo.ResolutionDifferential do
         []
       end
 
+    bounds =
+      if k == :refinement do
+        {base, lo, hi} = Map.fetch!(t.refinements, key)
+        [{base, f.measure.text, lo, hi}]
+      else
+        []
+      end
+
     {:Signature, key, Map.get(t.parameters, key, []), Enum.flat_map(types, &flatten/1), labels,
-     k == :function and t.functions[key].pure, Atom.to_string(k), widths, params}
+     k == :function and t.functions[key].pure, Atom.to_string(k), widths, params, bounds}
   end
 
   defp flatten({name, args}), do: [{name, length(args)} | Enum.flat_map(args, &flatten/1)]

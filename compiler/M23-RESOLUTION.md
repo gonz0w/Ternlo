@@ -35,6 +35,7 @@ types cannot mask a missing annotation. The comparison includes
 - file order, imported keys, resolved uses and body dependency order
 - local and exported declaration names, kinds, type variables, nested
   signature types, purity flags, field order and variant payload widths
+- refinement bases, measures and inclusive bounds
 - parameter labels and source spans of frozen default values
 - the first rejection's file, code, message and half-open byte span
 

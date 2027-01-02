@@ -21,6 +21,14 @@ defmodule Ternlo.ResolutionTest do
   """
   @valid [
     %{
+      "a" => "module a\npub const N: Int = 2",
+      "b" => "module b\nimport a.{N}\npub fn f(x: Int = N) -> Int { x }"
+    },
+    %{
+      "a" =>
+        "module a\npub type Signed = Int where value in -5..=5\ntype Pair = String where length in 2..=2"
+    },
+    %{
       "lib" => @lib,
       "app" =>
         "module app\nimport lib.api.{State}\npure fn read(c: State) -> Int { match c { State.Busy(n) => n, State.Ready => 0 } }"
@@ -43,6 +51,10 @@ defmodule Ternlo.ResolutionTest do
     }
   ]
   @bad [
+    {"E1004", "type A { n: Missing, n: Int }"},
+    {"E1004", "type A { B(Missing), B }"},
+    {"E2201", "type Bad = Int where value in 2..=1"},
+    {"E2201", "type Bad = String where length in -1..=1"},
     {"E4101", "@test\nfn run(x: Int) { () }"},
     {"E1005", "@bogus\nfn run() { () }"},
     {"E1002", "import lib.api as a\nfn f() { a.hidden() }\nfn f() { 2 }"},
