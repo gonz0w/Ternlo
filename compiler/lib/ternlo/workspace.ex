@@ -176,10 +176,21 @@ defmodule Ternlo.Workspace do
       limit: byte_size(source)
     }
 
+    # Lowered actor adapters and interface helpers reuse unrelated source spans.
+    # The query API only promises definitions present in the physical source.
+    declared =
+      if Map.has_key?(index, :declarations) do
+        for %{kind: kind, fields: %{name: %Ternlo.Token{} = t}} <- raw.fields.items,
+            into: MapSet.new(),
+            do: {kind, t.start, t.text}
+      end
+
     Enum.reduce(checked.tree.fields.items, index, fn item, i ->
       f = item.fields
 
-      if String.starts_with?(f.name.text, "$") do
+      if String.starts_with?(f.name.text, "$") or
+           (declared != nil and
+              not MapSet.member?(declared, {item.kind, f.name.start, f.name.text})) do
         i
       else
         key = mod <> "." <> f.name.text

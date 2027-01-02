@@ -54,6 +54,15 @@ defmodule Ternlo.AnalysisTest do
            ] = r.symbol.messages
   end
 
+  test "synthetic recovery adapters cannot borrow actor source spans" do
+    audit = Path.join(@examples, "durable/audit")
+    assert {0, %{symbol: %{kind: :persistent}}} = Analysis.query(audit, "warehouse.stock.Stock")
+
+    for name <- ["stock_recover_trace", "stock_recover"] do
+      assert {1, %{error: "not_found"}} = Analysis.query(audit, "warehouse.stock." <> name)
+    end
+  end
+
   @tag :tmp_dir
   test "shadowing, stale editor buffers and invalid disk edits", %{tmp_dir: dir} do
     path = Path.join(dir, "a.ternlo")
