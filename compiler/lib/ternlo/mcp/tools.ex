@@ -39,6 +39,19 @@ defmodule Ternlo.MCP.Tools do
         )
       ),
       tool(
+        "ternlo_context",
+        "Rank checked neighbors or compiler navigation hints within a UTF-8 byte budget.",
+        object(
+          %{
+            subject: %{type: "string", minLength: 1, maxLength: 256},
+            task: %{type: "string", enum: ~w(inspect change test diagnose)},
+            budget: %{type: "integer", minimum: 256, maximum: 65536},
+            cursor: %{type: "string"}
+          },
+          ["subject"]
+        )
+      ),
+      tool(
         "ternlo_preview",
         "Check snapshot edits in memory and suggest affected tests. UTF-16 positions, zero based.",
         object(
@@ -76,6 +89,20 @@ defmodule Ternlo.MCP.Tools do
             do: {k, args[name]}
 
       Analysis.query(root, key, opts)
+    else
+      :invalid
+    end
+  end
+
+  def run(root, "ternlo_context", %{"subject" => subject} = args) do
+    if Map.keys(args) -- ~w(subject task budget cursor) == [] do
+      options =
+        for k <- [:task, :budget, :cursor],
+            name = Atom.to_string(k),
+            Map.has_key?(args, name),
+            do: {k, args[name]}
+
+      Ternlo.Context.fetch(root, subject, options)
     else
       :invalid
     end

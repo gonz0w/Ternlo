@@ -126,3 +126,47 @@ Use exact indexed relative paths with no symlinks. File creation, deletion and m
 Exit 0 means the checked overlay is valid. Exit 1 with `valid: false` reports the first failed project check under `added`. The original must pass, so `removed` is empty. Exit 1 with `error: rejected` means the saved project already failed. Repair it first. Exit 2 refuses the request or inputs. Check the version, snapshot, path, range boundaries and overlap before resubmitting.
 
 Each `impacted` entry identifies a declaration, a `side` (base or candidate) and source `evidence`. An edit outside one declaration conservatively includes its file. Direct call sites lead back to callers through `via`, one recorded path per declaration. The `tests` list selects test declarations from that graph. Rejected proposals have only base evidence. Suggestions can miss type dependencies, aliases resolved at runtime, generated adapters and external clients. Coverage is always partial. Run the normal checks even if the list is empty.
+
+## Build a bounded context
+
+Use this local preview from `compiler/` with the project toolchain. It reads saved sources without running application code. The CLI prints a compact JSON page. A [local MCP session](mcp.md) exposes the same report as `ternlo_context` with `subject` and optional `task`, `budget` and `cursor` arguments. Start that session at the application root or at `compiler/` for bootstrap hints.
+
+### Inspect a transfer within 470 bytes
+
+```sh
+bin/ternlo context ../examples/durable/saga warehouse.transfer.retry --budget 470
+```
+
+Expect the checked retry signature, three omitted items and a non-null `next` handle. To expand the page with Python 3.11 or newer, run
+
+```sh
+python3 - <<'PY'
+import json, subprocess
+cmd = ["bin/ternlo", "context", "../examples/durable/saga", "warehouse.transfer.retry"]
+page = json.loads(subprocess.check_output(cmd + ["--budget", "470"]))
+while page["next"]:
+    page = json.loads(subprocess.check_output(cmd + ["--cursor", page["next"]]))
+    print(page["items"])
+PY
+```
+
+Follow the dependency links to `valid` and `same` in [transfer.ternlo](../examples/durable/saga/transfer.ternlo). The example points to a matching call in the [README](../examples/durable/saga/README.md). On the initial preview the full report used 638 bytes for four items. The first page used 326 bytes for one item with its continuation. These are fixture measurements. They vary with signatures and examples.
+
+### Locate a compiler diagnostic
+
+```sh
+bin/ternlo context . E3001 --task diagnose
+bin/ternlo context . compiler:checker --task test
+```
+
+Expect an explanation and hints for the [Result checker](../compiler/lib/ternlo/checker/obligations.ex) and [rejection cases](../compiler/test/checker_test.exs). The first report covered seven items in 782 bytes on the initial preview. Verify the relevant branch against the diagnostic message before changing code.
+
+The [bootstrap map](../compiler/lib/ternlo/context_hints.ex) covers `compiler:frontend`, `compiler:checker`, `compiler:editor` and `compiler:backend`. Codes beginning with E or P and four digits select their first textual occurrence in each mapped diagnostic file. These are navigation hints for the Elixir bootstrap. They do not classify runtime requirements. Reconcile this map with the [compiler dependency inventory](https://github.com/gonz0w/Ternlo/issues/133) as ownership moves to Ternlo.
+
+### Context contract v1
+
+- Give one exact qualified declaration or compiler subject (1–256 UTF-8 bytes). The default task `inspect` prioritizes dependencies after the signature. Use `change` for callers, `test` for test callers and examples or `diagnose` for diagnostics and related definitions. Ties use path, line and identity.
+- The default budget is 4096 UTF-8 bytes. Choose 256–65536. This bounds the compact report including metadata, excluding the final newline and MCP transport envelope. It does not count model tokens or limit compiler work. Items are never split. Increase the budget on `budget_too_small`. If an entire item exceeds the maximum, inspect the source directly.
+- Paths are root-relative and line numbers are **one-based**. `checked` rows use the application index or the first failed check. `hint` rows are textual leads. Only the project README and fixed bootstrap paths are considered for hints. Missing or oversized files are omitted. Check the linked source before relying on a hint.
+- `omitted` counts ranked items after this page. A null `next` ends the list. Keep the task and subject fixed while expanding. Restart without a cursor on `stale_cursor`. Coverage stays partial even on the last page. Only direct indexed application calls are followed. External tests and dynamically chosen callees can be absent.
+- Exit 0 returns a page. Exit 1 means an unknown subject or a rejected project with diagnostic rows. Exit 2 means invalid options, unavailable input or a budget or cursor error. See the [context tests](../compiler/test/context_test.exs) for boundary cases.
