@@ -60,6 +60,15 @@ defmodule Ternlo.DiagnosticsJSONTest do
     refute Process.get({Ternlo.CLI, :capture})
   end
 
+  test "malformed SQL configuration is an input failure", %{tmp_dir: dir} do
+    File.cp_r!(@rest, dir)
+
+    for bad <- ["{}", "{", ~s({"scope":["a","b"],"tables":null})] do
+      File.write!(Path.join(dir, "sql/schema.json"), bad)
+      assert {2, %{diagnostics: [%{code: "input_unavailable"}]}} = CheckReport.check(dir)
+    end
+  end
+
   test "input failures do not disclose the path", %{tmp_dir: dir} do
     assert {2, %{complete: false, diagnostics: [%{phase: "input"}]} = report} =
              CheckReport.check(Path.join(dir, "missing.ternlo"))

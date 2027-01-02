@@ -18,7 +18,7 @@ defmodule Ternlo.CLI do
 
   defp standalone(path, queries) do
     web = File.regular?(Path.join(path, "web.json"))
-    queries = queries || if(web, do: Ternlo.SQL.load(path)["queries"], else: %{})
+    queries = queries || if(web, do: load_queries(path), else: %{})
     plan = if File.exists?(Path.join(path, "project.toml")), do: Ternlo.Packages.verify(path)
 
     if web and not is_nil(plan),
@@ -37,6 +37,23 @@ defmodule Ternlo.CLI do
        do: Mix.raise("K6001 isolated package in host sources")
 
     {entries, plan}
+  end
+
+  def load_queries(path) do
+    Ternlo.SQL.load(path)["queries"]
+  rescue
+    e in [
+      MatchError,
+      ErlangError,
+      Protocol.UndefinedError,
+      FunctionClauseError,
+      KeyError,
+      BadMapError,
+      ArgumentError
+    ] ->
+      if Process.get({__MODULE__, :capture}),
+        do: Mix.raise("invalid SQL configuration"),
+        else: reraise(e, __STACKTRACE__)
   end
 
   def compile(path, mode \\ :build), do: check(path) |> Ternlo.Project.compile(mode) |> unwrap()
