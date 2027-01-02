@@ -1,0 +1,506 @@
+module frontend.declarations
+
+import frontend.layout.{ Token }
+import std.list
+import std.text
+
+// Named fields mirror the reference maps. Only expression interiors are deferred.
+pub type Tree {
+    Branch(String, Int, Int, List<(String, Tree)>),
+    Leaf(Token),
+    Series(List<Tree>),
+    Missing,
+    Flag(Bool),
+    Label(String),
+    Number(Int),
+    Hole(Int, Int),
+}
+
+pub type Problem {
+    code: String,
+    message: String,
+    start: Int,
+    stop: Int,
+    line: Int,
+    column: Int,
+}
+
+pub type Outcome { Parsed(Tree), Invalid(List<Problem>) }
+
+type Cursor { now: Token, rest: List<Token>, end_pos: Int }
+type Fault { at: Cursor, code: String, message: String }
+
+pure fn step(s: Cursor) -> Cursor {
+    match s.rest {
+        [] => s,
+        [t, ..tail] => Cursor(now: t, rest: tail, end_pos: s.now.stop),
+    }
+}
+
+pure fn check(ok: Bool, s: Cursor, message: String, code: String) -> Result<Unit, Fault> {
+    if ok { Ok(()) } else { Err(Fault(at: s, code: code, message: message)) }
+}
+
+pure fn require(ok: Bool, s: Cursor, message: String) -> Unit ! Fault {
+    check(ok, s, message, "P1001")?
+}
+
+pure fn expect(s: Cursor, value: String) -> Cursor ! Fault {
+    require(s.now.text == value, s, "expected '{value}'")?
+    step(s)
+}
+
+pure fn take(s: Cursor, kind: String) -> Cursor ! Fault {
+    check(s.now.kind == kind, s, "expected {kind}", "P1002")?
+    step(s)
+}
+
+pure fn accept(s: Cursor, value: String) -> Cursor {
+    if s.now.text == value { step(s) } else { s }
+}
+
+pure fn node(kind: String, s: Cursor, t: Cursor, fields: List<(String, Tree)>) -> Tree {
+    Branch(kind, s.now.start, t.end_pos, fields)
+}
+
+pure fn rename(t: Token, value: String) -> Tree {
+    Leaf(Token(kind: t.kind, text: value, start: t.start, stop: t.stop, line: t.line, column: t.column))
+}
+
+pure fn path(s: Cursor) -> (List<Tree>, Cursor) ! Fault {
+    let t = take(s, "name")?
+    if t.now.text == "." && step(t).now.kind == "name" {
+        let (more, tail) = path(step(t))?
+        ([Leaf(s.now), ..more], tail)
+    } else {
+        ([Leaf(s.now)], t)
+    }
+}
+
+// Stop before the enclosing separator. Strings are already single tokens.
+pure fn skip_nested(s: Cursor, depth: Int) -> Cursor {
+    match s.now.text {
+        "" => s,
+        "," | ")" if depth == 0 => s,
+        _ if s.now.kind == "newline" && depth == 0 => s,
+        r"}" if depth == 0 => s,
+        "(" | "[" | r"{" => skip_nested(step(s), depth + 1),
+        ")" | "]" | r"}" => skip_nested(step(s), depth - 1),
+        _ => skip_nested(step(s), depth),
+    }
+}
+
+pure fn expression(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let t = skip_nested(s, 0)
+    check(t.now.start != s.now.start, s, "expected an expression", "P1003")?
+    (Hole(s.now.start, t.end_pos), t)
+}
+
+pure fn block_end(s: Cursor, depth: Int) -> Cursor {
+    match s.now.text {
+        "" => s,
+        r"}" if depth == 0 => s,
+        r"}" => block_end(step(s), depth - 1),
+        r"{" => block_end(step(s), depth + 1),
+        _ => block_end(step(s), depth),
+    }
+}
+
+pure fn body(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let first = expect(s, r"{")?
+    let t = expect(block_end(first, 0), r"}")?
+    (Hole(s.now.start, t.end_pos), t)
+}
+
+type Element { Member, Variable, Reference, Field, Variant, Parameter, Argument }
+
+pure fn element(s: Cursor, mode: Element) -> (Tree, Cursor) ! Fault {
+    match mode {
+        Member => {
+            check(s.now.kind == "name" || s.now.kind == "type", s, "expected a name", "P1002")?
+            (Leaf(s.now), step(s))
+        },
+        Variable => (Leaf(s.now), take(s, "type")?),
+        Reference => type_ref(s)?,
+        Argument => expression(s)?,
+        Field => {
+            let t = take(s, "name")?
+            let (value, tail) = type_ref(expect(t, ":")?)?
+            (node("field", s, tail, [("name", Leaf(s.now)), ("type", value)]), tail)
+        },
+        Variant => {
+            let t = take(s, "type")?
+            let (args, tail) = optional(t, "(", ")", Reference)?
+            (node("variant", s, tail, [("name", Leaf(s.now)), ("payload", Series(args))]), tail)
+        },
+        Parameter => {
+            let t = take(s, "name")?
+            let (value, u) = maybe_type(t, ":")?
+            let (initial, tail) = if u.now.text == "=" { expression(step(u))? } else { (Missing, u) }
+            (node("parameter", s, tail, [("name", Leaf(s.now)), ("type", value), ("default", initial)]), tail)
+        },
+    }
+}
+
+pure fn separator(s: Cursor, close: String) -> Cursor ! Fault {
+    if s.now.text == close {
+        s
+    } else {
+        require(s.now.text == ",", s, "expected ',' or '{close}'")?
+        step(s)
+    }
+}
+
+pure fn sequence(s: Cursor, close: String, mode: Element, acc: List<Tree>) -> (List<Tree>, Cursor) ! Fault {
+    if s.now.text == close {
+        (list.reverse(acc), step(s))
+    } else {
+        let (item, t) = element(s, mode)?
+        sequence(separator(t, close)?, close, mode, [item, ..acc])?
+    }
+}
+
+pure fn enclosed(s: Cursor, open: String, close: String, mode: Element, required: Bool) -> (List<Tree>, Cursor) ! Fault {
+    let t = expect(s, open)?
+    require(!required || t.now.text != close, t, "expected at least one element")?
+    sequence(t, close, mode, [])?
+}
+
+pure fn optional(s: Cursor, open: String, close: String, mode: Element) -> (List<Tree>, Cursor) ! Fault {
+    if s.now.text == open { enclosed(s, open, close, mode, true)? } else { ([], s) }
+}
+
+pure fn named(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let (parts, name) = if s.now.kind == "name" {
+        let (prefix, dot) = path(s)?
+        (prefix, expect(dot, ".")?)
+    } else {
+        ([], s)
+    }
+    let (args, t) = optional(take(name, "type")?, "<", ">", Reference)?
+    (node("type", s, t, [("path", Series(parts)), ("name", Leaf(name.now)), ("args", Series(args))]), t)
+}
+
+pure fn maybe_type(s: Cursor, marker: String) -> (Tree, Cursor) ! Fault {
+    if s.now.text == marker { type_ref(step(s))? } else { (Missing, s) }
+}
+
+pure fn function_type(s: Cursor, t: Cursor, is_pure: Bool, args: List<Tree>, result: Tree, error: Tree) -> Tree {
+    node("function_type", s, t, [("pure", Flag(is_pure)), ("args", Series(args)), ("result", result), ("error", error)])
+}
+
+pure fn type_ref(s: Cursor) -> (Tree, Cursor) ! Fault {
+    match s.now.text {
+        "(" => {
+            let (args, t) = enclosed(s, "(", ")", Reference, true)?
+            require(list.length(args) >= 2, s, "tuple type requires at least two components")?
+            (node("type", s, t, [("path", Series([])), ("name", rename(s.now, "#tuple")), ("args", Series(args))]), t)
+        },
+        "pure" | "fn" => {
+            let head = expect(accept(s, "pure"), "fn")?
+            let (args, arrow) = enclosed(head, "(", ")", Reference, false)?
+            let (result, u) = type_ref(expect(arrow, "->")?)?
+            let (error, t) = maybe_type(u, "!")?
+            (function_type(s, t, s.now.text == "pure", args, result, error), t)
+        },
+        _ => named(s)?,
+    }
+}
+
+pure fn decorate(item: Tree, start: Int, extra: List<(String, Tree)>) -> Tree {
+    match item {
+        Branch(kind, _, stop, fields) => Branch(kind, start, stop, list.fold(extra, fields, (xs, x) => [x, ..xs])),
+        Leaf(_) => item,
+        Series(_) => item,
+        Missing => item,
+        Flag(_) => item,
+        Label(_) => item,
+        Number(_) => item,
+        Hole(_, _) => item,
+    }
+}
+
+type Generics { names: List<Tree>, bounds: List<Tree>, contracts: List<Tree>, duplicate: Bool }
+
+pure fn contains(xs: List<Tree>, value: String) -> Bool {
+    match xs {
+        [] => false,
+        [Label(name), ..tail] => name == value || contains(tail, value),
+        [_, ..tail] => contains(tail, value),
+    }
+}
+
+pure fn requirements(s: Cursor, variable: String, g: Generics) -> (Generics, Cursor) ! Fault {
+    let (bound, t) = named(s)?
+    let next = if s.now.text == "Sendable" && step(s).now.text != "<" {
+        Generics(names: g.names, bounds: [Label(variable), ..g.bounds], contracts: g.contracts, duplicate: g.duplicate || contains(g.bounds, variable))
+    } else {
+        let item = decorate(bound, s.now.start, [("var", Label(variable))])
+        Generics(names: g.names, bounds: g.bounds, contracts: [item, ..g.contracts], duplicate: g.duplicate)
+    }
+    if t.now.text == "+" { requirements(step(t), variable, next)? } else { (next, t) }
+}
+
+pure fn variables(s: Cursor, g: Generics) -> (Generics, Cursor) ! Fault {
+    if s.now.text == ">" {
+        require(list.length(g.names) > 0, s, "expected at least one element")?
+        (g, step(s))
+    } else {
+        let t = take(s, "type")?
+        let added = Generics(names: [Leaf(s.now), ..g.names], bounds: g.bounds, contracts: g.contracts, duplicate: g.duplicate)
+        let (next, u) = if t.now.text == ":" { requirements(step(t), "${s.now.text}", added)? } else { (added, t) }
+        variables(separator(u, ">")?, next)?
+    }
+}
+
+pure fn function(s: Cursor, has_body: Bool) -> (Tree, Cursor) ! Fault {
+    let is_async = s.now.text == "async"
+    let head = accept(s, "async")
+    let is_pure = head.now.text == "pure"
+    let name = expect(accept(head, "pure"), "fn")?
+    let first = take(name, "name")?
+    let empty = Generics(names: [], bounds: [], contracts: [], duplicate: false)
+    let (g, open) = if first.now.text == "<" { variables(step(first), empty)? } else { (empty, first) }
+    require(!g.duplicate, s, "duplicate Sendable bound")?
+    let (params, arrow) = enclosed(open, "(", ")", Parameter, false)?
+    let (output, u) = maybe_type(arrow, "->")?
+    let (error, v) = if arrow.now.text == "->" { maybe_type(u, "!")? } else { (Missing, u) }
+    let (contents, t) = if has_body { body(v)? } else { (Missing, v) }
+    let (result, wrapped) = if is_async {
+        require(has_body && arrow.now.text == "->" && u.now.text != "!" && !is_pure, s, "async fn requires an explicit return type and a pure body")?
+        let job = node("lambda", head, t, [("params", Series([])), ("body", contents)])
+        (function_type(s, t, true, [], output, Missing), node("block", s, t, [("items", Series([job]))]))
+    } else {
+        (output, contents)
+    }
+    (node("function", s, t, [
+        ("name", Leaf(name.now)), ("pure", Flag(is_pure || is_async)),
+        ("generics", Series(list.reverse(g.names))), ("bounds", Series(list.reverse(g.bounds))),
+        ("contracts", Series(list.reverse(g.contracts))), ("params", Series(params)),
+        ("output", result), ("error", error), ("body", wrapped),
+    ]), t)
+}
+
+pure fn decimal(input: String, n: Int) -> Int {
+    match text.split_first_scalar(input) {
+        None => n,
+        Some((95, _, rest)) => decimal(rest, n),
+        Some((c, _, rest)) => decimal(rest, n * 10 + c - 48),
+    }
+}
+
+pure fn endpoint(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let digits = accept(s, "-")
+    let t = take(digits, "int")?
+    require(text.byte_length(digits.now.text) <= 4096, t, "range endpoint too large")?
+    let value = decimal(digits.now.text, 0)
+    (Number(if s.now.text == "-" { -value } else { value }), t)
+}
+
+pure fn data(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let hidden = s.now.text == "opaque"
+    let head = accept(s, "opaque")
+    require(head.now.text == "type", s, "expected opaque type")?
+    let name = step(head)
+    let (params, open) = optional(take(name, "type")?, "<", ">", Variable)?
+    let fields = [("name", Leaf(name.now)), ("params", Series(params))]
+    if open.now.text == "=" {
+        let base = step(open)
+        let measure = expect(take(base, "type")?, "where")?
+        let first = expect(take(measure, "name")?, "in")?
+        let (lo, dots) = endpoint(first)?
+        let (hi, t) = endpoint(expect(dots, "..=")?)?
+        require(!hidden, s, "use an opaque record for a refined value")?
+        (node("refinement", s, t, [("base", Leaf(base.now)), ("measure", Leaf(measure.now)), ("lo", lo), ("hi", hi), ..fields]), t)
+    } else {
+        let record = step(open).now.kind == "name"
+        let (items, t) = enclosed(open, r"{", r"}", if record { Field } else { Variant }, true)?
+        let key = if record { "fields" } else { "variants" }
+        let all = if hidden { [("opaque", Flag(true)), ..fields] } else { fields }
+        (node(if record { "record" } else { "variants" }, s, t, [(key, Series(items)), ..all]), t)
+    }
+}
+
+pure fn handler(s: Cursor) -> (Tree, Cursor) ! Fault {
+    require(s.now.text == "on" || s.now.text == "ask", s, "expected on or ask")?
+    let name = step(s)
+    let (params, u) = enclosed(take(name, "type")?, "(", ")", Parameter, false)?
+    let (output, v) = if s.now.text == "ask" { type_ref(expect(u, "->")?)? } else { (Missing, u) }
+    let (contents, t) = body(v)?
+    (node("handler", s, t, [("name", Leaf(name.now)), ("params", Series(params)), ("output", output), ("body", contents)]), t)
+}
+
+pure fn methods(s: Cursor, mode: String, acc: List<Tree>) -> (List<Tree>, Cursor) ! Fault {
+    let (item, t) = if mode == "actor" { handler(s)? } else { function(s, mode == "impl")? }
+    let items = [item, ..acc]
+    if t.now.text == r"}" {
+        (list.reverse(items), step(t))
+    } else {
+        methods(take(t, "newline")?, mode, items)?
+    }
+}
+
+pure fn contract_decl(s: Cursor, visible: Bool) -> (Tree, Cursor) ! Fault {
+    if s.now.text == "interface" {
+        let name = step(s)
+        let (params, open) = optional(take(name, "type")?, "<", ">", Variable)?
+        let (items, t) = methods(expect(open, r"{")?, "interface", [])?
+        (node("interface", s, t, [("name", Leaf(name.now)), ("params", Series(params)), ("methods", Series(items))]), t)
+    } else {
+        require(!visible, s, "implementation visibility follows the type and interface")?
+        let (vars, first) = optional(step(s), "<", ">", Variable)?
+        let (contract, u) = named(first)?
+        let (owner, open) = named(expect(u, "for")?)?
+        let (items, t) = methods(expect(open, r"{")?, "impl", [])?
+        (node("impl", s, t, [("name", rename(s.now, "$impl{s.now.start}")), ("generics", Series(vars)), ("contract", contract), ("owner", owner), ("methods", Series(items))]), t)
+    }
+}
+
+pure fn actor_decl(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let persistent = s.now.text == "persistent"
+    let name = expect(accept(s, "persistent"), "actor")?
+    let first = expect(take(name, "type")?, r"{")?
+    check(persistent || first.now.text != r"}", s, "actor requires state and handlers", "P1005")?
+    let state = expect(first, "state")?
+    let (value, eq) = type_ref(expect(take(state, "name")?, ":")?)?
+    let (initial, nl) = expression(expect(eq, "=")?)?
+    let next = take(nl, "newline")?
+    let fields = [("name", Leaf(name.now)), ("state", Leaf(state.now)), ("type", value), ("initial", initial)]
+    if persistent {
+        let interval = expect(expect(next, "snapshot")?, "every")?
+        let apply_line = take(take(interval, "int")?, "newline")?
+        let event = expect(expect(apply_line, "apply")?, "(")?
+        let (payload, close) = type_ref(expect(take(event, "name")?, ":")?)?
+        let (contents, end_body) = body(expect(close, ")")?)?
+        let t = expect(end_body, r"}")?
+        (node("persistent", s, t, [("interval", Leaf(interval.now)), ("event", Leaf(event.now)), ("payload", payload), ("body", contents), ..fields]), t)
+    } else {
+        let (items, t) = methods(next, "actor", [])?
+        (node("actor", s, t, [("handlers", Series(items)), ..fields]), t)
+    }
+}
+
+pure fn policies(s: Cursor, start: Cursor, settings: List<Tree>, children: List<Tree>, ordered: Bool) -> (Tree, Cursor) ! Fault {
+    let child = s.now.text == "child"
+    let (options, jobs, t) = if child {
+        let name = step(s)
+        let (value, eq) = type_ref(expect(take(name, "name")?, ":")?)?
+        let (init, tail) = expression(expect(eq, "=")?)?
+        let job = node("child", s, tail, [("name", Leaf(name.now)), ("type", value), ("init", init)])
+        (settings, [job, ..children], tail)
+    } else {
+        let literal = expect(take(s, "name")?, ":")?
+        let kind = literal.now.kind
+        require(kind == "int" || kind == "type" || kind == "duration", literal, "expected literal supervisor policy")?
+        let entry = node("setting", s, step(literal), [("name", Leaf(s.now)), ("value", Leaf(literal.now))])
+        ([entry, ..settings], children, step(literal))
+    }
+    let valid = ordered && (child || list.length(children) == 0)
+    if t.now.text == r"}" {
+        require(valid && list.length(jobs) > 0, start, "expected settings followed by children")?
+        (node("supervisor", start, step(t), [("name", Leaf(step(start).now)), ("settings", Series(list.reverse(options))), ("children", Series(list.reverse(jobs)))]), step(t))
+    } else {
+        policies(take(t, "newline")?, start, options, jobs, valid)?
+    }
+}
+
+pure fn attributes(s: Cursor, acc: List<Tree>) -> (List<Tree>, Cursor) ! Fault {
+    if s.now.text == "@" {
+        let name = step(s)
+        let (args, t) = optional(take(name, "name")?, "(", ")", Argument)?
+        let item = node("attribute", s, t, [("name", Leaf(name.now)), ("args", Series(args))])
+        attributes(take(t, "newline")?, [item, ..acc])?
+    } else {
+        (list.reverse(acc), s)
+    }
+}
+
+pure fn declaration(s: Cursor, visible: Bool) -> (Tree, Cursor) ! Fault {
+    match s.now.text {
+        "type" | "opaque" => data(s)?,
+        "fn" | "pure" | "async" => function(s, true)?,
+        "interface" | "impl" => contract_decl(s, visible)?,
+        "actor" | "persistent" => actor_decl(s)?,
+        "supervisor" => policies(expect(take(step(s), "type")?, r"{")?, s, [], [], true)?,
+        "const" => {
+            let name = step(s)
+            let (value, eq) = type_ref(expect(take(name, "type")?, ":")?)?
+            let (initial, t) = expression(expect(eq, "=")?)?
+            (node("constant", s, t, [("name", Leaf(name.now)), ("type", value), ("value", initial)]), t)
+        },
+        _ => {
+            require(false, s, "expected a declaration")?
+            (Missing, s)
+        },
+    }
+}
+
+pure fn line(s: Cursor, imports: Bool) -> (Tree, Cursor, Bool) ! Fault {
+    let start = take(s, "newline")?
+    if start.now.text == "import" {
+        require(imports, start, "imports must precede declarations")?
+        let (name, dot) = path(step(start))?
+        let (members, u) = if dot.now.text == "." { enclosed(step(dot), r"{", r"}", Member, true)? } else { ([], dot) }
+        let (alias, t) = if list.length(members) == 0 && u.now.text == "as" {
+            (Leaf(step(u).now), take(step(u), "name")?)
+        } else {
+            (Missing, u)
+        }
+        (node("import", start, t, [("name", Series(name)), ("members", Series(members)), ("alias", alias)]), t, true)
+    } else {
+        let (attrs, head) = attributes(start, [])?
+        let (item, t) = declaration(accept(head, "pub"), head.now.text == "pub")?
+        (decorate(item, start.now.start, [("public", Flag(head.now.text == "pub")), ("attributes", Series(attrs))]), t, false)
+    }
+}
+
+pure fn problem(f: Fault) -> Problem {
+    let t = f.at.now
+    Problem(code: f.code, message: f.message, start: t.start, stop: t.stop, line: t.line, column: t.column)
+}
+
+// Use precisely the reference recovery set, even for contextual keywords.
+pure fn sync(s: Cursor) -> Cursor {
+    if s.now.kind == "eof" {
+        s
+    } else if s.now.kind == "newline" {
+        match step(s).now.text {
+            "async" | "pub" | "type" | "pure" | "fn" | "const" | "import" | "@" | "persistent" | "actor" | "supervisor" => s,
+            _ => sync(step(s)),
+        }
+    } else {
+        sync(step(s))
+    }
+}
+
+pure fn declarations(start: Cursor, name: List<Tree>, s: Cursor, items: List<Tree>, errors: List<Problem>, imports: Bool) -> Outcome {
+    if s.now.kind == "eof" || list.length(errors) >= 20 {
+        match errors {
+            [] => Parsed(node("module", start, s, [("name", Series(name)), ("items", Series(list.reverse(items)))])),
+            [_, .._] => Invalid(list.reverse(errors)),
+        }
+    } else {
+        match line(s, imports) {
+            Ok((item, t, allowed)) => declarations(start, name, t, [item, ..items], errors, allowed),
+            Err(f) => declarations(start, name, sync(f.at), items, [problem(f), ..errors], imports),
+        }
+    }
+}
+
+pure fn header(s: Cursor) -> (List<Tree>, Cursor) ! Fault {
+    path(expect(s, "module")?)?
+}
+
+// Input is the complete logical stream, including the scanner's EOF token.
+pub pure fn parse(tokens: List<Token>) -> Outcome {
+    match tokens {
+        [] => Invalid([Problem(code: "P1001", message: "expected 'module'", start: 0, stop: 0, line: 1, column: 1)]),
+        [first, ..rest] => {
+            let s = Cursor(now: first, rest: rest, end_pos: first.start)
+            match header(s) {
+                Ok((name, t)) => declarations(s, name, t, [], [], true),
+                Err(f) => Invalid([problem(f)]),
+            }
+        },
+    }
+}
