@@ -1,0 +1,49 @@
+module audit.stream
+
+import std.text
+
+type Token {
+    kind: String,
+    text: String,
+    start: Int,
+    stop: Int,
+    line: Int,
+    column: Int,
+}
+
+type Stream {
+    Empty,
+    Push(Token, Stream),
+}
+
+// The newest token comes first. Prepending each row restores source order.
+pure fn rows(stream: Stream, acc: List<(String, String, Int, Int, Int, Int)>) -> List<(String, String, Int, Int, Int, Int)> {
+    match stream {
+        Empty => acc,
+        Push(t, tail) => rows(tail, [(t.kind, t.text, t.start, t.stop, t.line, t.column), ..acc]),
+    }
+}
+
+pure fn collect(input: String, pos: Int, line: Int, col: Int, count: Int, acc: Stream) -> Result<Stream, (String, String, Int, Int, Int, Int)> {
+    match text.split_first_scalar(input) {
+        None => Ok(Push(Token(kind: "eof", text: "", start: pos, stop: pos, line: line, column: col), acc)),
+        Some(_) if count >= 100000 => Err(("P0001", "token limit exceeded", pos, pos, line, col)),
+        Some((c, _, rest)) if c == 32 || c == 9 => collect(rest, pos + 1, line, col + 1, count, acc),
+        Some((10, head, rest)) => {
+            let token = Token(kind: "newline", text: head, start: pos, stop: pos + 1, line: line, column: col)
+            collect(rest, pos + 1, line + 1, 1, count + 1, Push(token, acc))
+        },
+        Some((c, head, rest)) if c == 43 || c == 44 => {
+            let token = Token(kind: "symbol", text: head, start: pos, stop: pos + 1, line: line, column: col)
+            collect(rest, pos + 1, line, col + 1, count + 1, Push(token, acc))
+        },
+        _ => Err(("P0003", "unexpected character", pos, pos, line, col)),
+    }
+}
+
+pub pure fn scan(input: String) -> Result<List<(String, String, Int, Int, Int, Int)>, (String, String, Int, Int, Int, Int)> {
+    match collect(input, 0, 1, 1, 0, Empty) {
+        Ok(stream) => Ok(rows(stream, [])),
+        Err(problem) => Err(problem),
+    }
+}

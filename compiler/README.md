@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See [token streams at the lexer limit](M21-STREAM.md) for typed accumulation, recursive traversal and diagnostic propagation.
+
 Read [how to scan raw UTF-8](M21-UTF8.md) with checked byte patterns and recover original token text.
 
 See the [bootstrap baseline](M21-BASELINE.md) for startup, lexer and build costs before the first compiler port.
