@@ -77,6 +77,24 @@ defmodule Ternlo.Workspace do
     end
   end
 
+  @doc "Index already checked project entries without loading sources again."
+  def checked_index(root, entries) do
+    sources = Map.new(entries, &{&1.path, &1.source})
+
+    index = %{
+      root: root,
+      sources: sources,
+      defs: %{},
+      uses: %{},
+      imports: %{},
+      modules: %{},
+      calls: %{},
+      declarations: %{}
+    }
+
+    Enum.reduce(entries, index, &index_file/2)
+  end
+
   defp libraries(index) do
     ops = Ternlo.Stdlib.operations(index.queries)
 
@@ -184,7 +202,12 @@ defmodule Ternlo.Workspace do
         }
 
         i = define(i, key, d)
-        c = %{ctx | limit: item.stop}
+        c = Map.put(%{ctx | limit: item.stop}, :owner, key)
+
+        i =
+          if Map.has_key?(i, :declarations),
+            do: put_in(i, [:declarations, key], {item, checked.table}),
+            else: i
 
         if item.kind == :function do
           sig = checked.functions[f.name.text]
@@ -286,6 +309,15 @@ defmodule Ternlo.Workspace do
       end)
 
     walk(f.body, c, i)
+  end
+
+  defp walk(
+         %Node{kind: k, fields: %{target: %{kind: :reference, fields: %{token: t}}} = f},
+         c,
+         %{calls: _} = i
+       )
+       when k in [:call, :pipeline] do
+    walk(Map.values(f), c, put_in(i, [:calls, {c.path, t.start}], c.owner))
   end
 
   defp walk(%Node{kind: :reference, fields: %{token: t}}, c, i),
