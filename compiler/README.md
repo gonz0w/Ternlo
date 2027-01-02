@@ -1,5 +1,7 @@
 # Ternlo bootstrap compiler
 
+See the [bootstrap baseline](M21-BASELINE.md) for startup, lexer and build costs before the first compiler port.
+
 Run the [lexer differential harness](M21-DIFFERENTIAL.md) to compare physical tokens and diagnostics against the pinned Elixir reference.
 
 Read the [self-hosting capability audit](M21-AUDIT.md) to see what Ternlo can already express and how to reproduce the lexer probes.
