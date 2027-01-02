@@ -200,14 +200,18 @@ defmodule Ternlo.Checker.Obligations do
     sig = ctx.table.functions[name]
 
     pending =
-      cond do
-        target.kind == :member and target.fields.name.text == "value" ->
-          walk(target.fields.receiver, pending, ctx)
-
-        target.kind in [:member, :reference] ->
+      case target do
+        %{kind: :reference} ->
           pending
 
-        true ->
+        # Refinement calls have special typing rules in Checker.call/3.
+        %{kind: :member, fields: %{name: %{text: "parse"}, receiver: %{kind: :reference}}} ->
+          pending
+
+        %{kind: :member, fields: %{name: %{text: "value"}, receiver: receiver}} when args == [] ->
+          walk(receiver, pending, ctx)
+
+        _ ->
           walk(target, pending, ctx)
       end
 

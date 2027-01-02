@@ -102,6 +102,29 @@ defmodule Ternlo.ResultTransferTest do
     ])
   end
 
+  test "invoking a callback cannot discard pending siblings in its receiver" do
+    declarations = """
+    type Holder { jobs: (Result<Int,Problem>, Int), cb: pure fn(Int) -> Int }
+    type Plain { n: Int, cb: pure fn(Int) -> Int }
+    pure fn ident(n: Int) -> Int { n }
+    """
+
+    discard =
+      declarations <>
+        "pure fn bad(ok: Bool) -> Int { Holder(jobs: (save(ok), 1), cb: ident).cb(42) }"
+
+    exit =
+      declarations <>
+        "pure fn bad(ok: Bool) -> (Result<Int,Problem>, Int) ! Problem { (save(true), Plain(n: save(ok)?, cb: ident).cb(42)) }"
+
+    compare([
+      {declarations <> "pure fn good() -> Int { Plain(n: 0, cb: ident).cb(42) }", :ok},
+      {exit, "E3001"},
+      {discard, "E3001"},
+      {String.replace(discard, "cb", "value"), "E3001"}
+    ])
+  end
+
   test "both normal and propagated exits execute on a clean VM" do
     assert {:ok, artifact} = Ternlo.compile(@base <> @good)
 
