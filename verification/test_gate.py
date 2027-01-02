@@ -36,6 +36,11 @@ class Gate(unittest.TestCase):
             "Protocol.dispatch", "History.resume", "History.contiguous", "History.cold",
         })
 
+    def test_saga_gate(self):
+        import gate
+        self.assertIn("Saga.lean", gate.INPUTS)
+        self.assertEqual(set(gate.SAGA), {"Saga.conservation", "Saga.once"})
+
     def test_missing_input(self):
         import gate
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,6 +75,24 @@ class Gate(unittest.TestCase):
                         gate.check(root, ["witness"])
                 else:
                     gate.check(root, ["witness"])
+
+
+class Schedules(unittest.TestCase):
+    def test_graph(self):
+        from saga import explore
+        report = explore()
+        self.assertIsNone(report.failure)
+        self.assertEqual(report.cuts, {(i, step, cut)
+                         for i, steps in enumerate(("DC", "DCF", "DCF"))
+                         for step in steps for cut in ("before", "after", "ack")})
+        self.assertTrue(report.finished)
+        self.assertTrue(report.duplicate_ack)
+        self.assertTrue(report.reordered)
+
+    def test_removed_dedup(self):
+        from saga import explore
+        report = explore(dedup=False)
+        self.assertEqual(report.failure, ("0D", "0C!", "0C"))
 
 
 if __name__ == "__main__":
