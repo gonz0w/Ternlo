@@ -1,4 +1,5 @@
 """Exercise the actual shell launcher from a separate caller and clean compiler."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -10,6 +11,26 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Launcher(unittest.TestCase):
+    def test_preview_utf8_stdin(self):
+        launcher = ROOT / "bin/ternlo"
+        with tempfile.TemporaryDirectory() as scratch:
+            file = Path(scratch) / "sample.ternlo"
+            original = "module demo\npub pure fn value() -> Int { 1 }\n"
+            file.write_text(original)
+            query = subprocess.check_output(
+                [launcher, "query", file, "demo.value"], timeout=90)
+            point = {"line": 0, "character": 0}
+            edit = {"path": file.name, "range": {"start": point, "end": point},
+                    "text": "// 😀\n"}
+            request = {"schema": 1, "snapshot": json.loads(query)["snapshot"], "edits": [edit]}
+            for data, status in [(json.dumps(request, ensure_ascii=False).encode(), 0),
+                                 (b"{", 2), (b" " * 1_048_577, 2)]:
+                result = subprocess.run([launcher, "preview", file], input=data,
+                                        capture_output=True, timeout=90)
+                self.assertEqual(result.returncode, status, result.stdout)
+                self.assertEqual(json.loads(result.stdout)["schema"], 1)
+                self.assertEqual(file.read_text(), original)
+
     def test_single_mix_with_current_compiler_and_checked_outputs(self):
         with tempfile.TemporaryDirectory() as scratch:
             caller = Path(scratch) / "caller directory"

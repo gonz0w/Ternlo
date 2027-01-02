@@ -17,6 +17,7 @@ defmodule Ternlo.Tool do
     ternlo check|test|parse PROJECT
     ternlo check --json PROJECT  (v1 diagnostics)
     ternlo query PROJECT MODULE.SYMBOL [--schema 1] [--limit N] [--snapshot ID --offset N]
+    ternlo preview PROJECT  (v1 JSON edits on stdin)
     ternlo build [--lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PROJECT
     ternlo plan WEB_PROJECT PLAN_SOURCE
     ternlo profile PROJECT
@@ -51,6 +52,8 @@ defmodule Ternlo.Tool do
     do: IO.puts("Ternlo #{Application.spec(:ternlo, :vsn)} • OTP #{System.otp_release()}")
 
   defp command(["check", "--json", path]), do: respond(Ternlo.CheckReport.check(path))
+
+  defp command(["preview", project]), do: respond(Ternlo.Preview.read(project))
 
   defp command(["query", project, symbol | args]) do
     {opts, rest, bad} =
