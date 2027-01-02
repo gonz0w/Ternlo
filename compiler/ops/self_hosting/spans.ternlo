@@ -1,0 +1,85 @@
+module lexer.spans
+
+import std.text
+
+pub type Location {
+    start: Int,
+    stop: Int,
+    line: Int,
+    column: Int,
+}
+
+pub type Problem {
+    code: String,
+    message: String,
+    start: Int,
+    stop: Int,
+    line: Int,
+    column: Int,
+}
+
+pub type Reason {
+    SourceLimit,
+    TokenLimit,
+    DepthLimit,
+    BadBytes,
+    BadComment,
+    BadString,
+    BadInterpolation,
+    Unexpected,
+    BadDigits,
+    BadFraction,
+    BadEscape,
+    Unterminated,
+    ClosingBrace,
+    OpenInterpolation,
+    InnerString,
+    InterpolationLimit,
+    OpeningLine,
+    ClosingLine,
+    Indentation,
+}
+
+// Token text is the original spelling, before escapes or indentation change it.
+pub pure fn span(at: Location, spelling: String) -> Location {
+    Location(start: at.start, stop: at.start + text.byte_length(spelling), line: at.line, column: at.column)
+}
+
+pure fn finish(input: String, offset: Int, line: Int, column: Int) -> Location {
+    match text.split_first_scalar(input) {
+        None => Location(start: offset, stop: offset, line: line, column: column),
+        Some((10, _, rest)) => finish(rest, offset, line + 1, 1),
+        Some((_, _, rest)) => finish(rest, offset, line, column + 1),
+    }
+}
+
+pub pure fn advance(at: Location, spelling: String) -> Location {
+    finish(spelling, at.start + text.byte_length(spelling), at.line, at.column)
+}
+
+pub pure fn diagnostic(at: Location, reason: Reason) -> Problem {
+    let detail = match reason {
+        SourceLimit => ("P0001", "source exceeds 1 MiB"),
+        TokenLimit => ("P0001", "token limit exceeded"),
+        DepthLimit => ("P0001", "nesting limit exceeded"),
+        BadBytes => ("P0002", "invalid UTF-8"),
+        BadComment => ("P0002", "invalid UTF-8 in comment"),
+        BadString => ("P0002", "invalid UTF-8 in string"),
+        BadInterpolation => ("P0002", "invalid UTF-8 in interpolation"),
+        Unexpected => ("P0003", "unexpected character"),
+        BadDigits => ("P0004", "expected numeric digits with single separators"),
+        BadFraction => ("P0004", "invalid fractional literal"),
+        BadEscape => ("P0006", "invalid string escape"),
+        Unterminated => ("P0006", "unterminated string"),
+        ClosingBrace => ("P0006", "unescaped closing brace"),
+        OpenInterpolation => ("P0006", "unterminated interpolation"),
+        InnerString => ("P0006", "unterminated string in interpolation"),
+        InterpolationLimit => ("P0006", "interpolation nesting limit exceeded"),
+        OpeningLine => ("P0006", "expected newline after opening delimiter"),
+        ClosingLine => ("P0006", "closing delimiter must be on its own line"),
+        Indentation => ("P0006", "insufficient multiline indentation"),
+    }
+    match detail {
+        (code, message) => Problem(code: code, message: message, start: at.start, stop: at.stop, line: at.line, column: at.column),
+    }
+}
