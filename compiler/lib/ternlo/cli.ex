@@ -27,7 +27,8 @@ defmodule Ternlo.CLI do
     path = if web || plan, do: Path.join(path, "src"), else: path
     files = if File.dir?(path), do: Path.wildcard(Path.join(path, "**/*.ternlo")), else: [path]
     if files == [], do: Mix.raise("no .ternlo files in #{path}")
-    entries = Ternlo.Project.check(Map.new(files, &{&1, source(&1)}), queries) |> unwrap()
+    sources = Map.new(files, &{&1, source(&1)})
+    entries = Ternlo.Project.check(sources, queries) |> unwrap(sources)
 
     if Enum.any?(
          entries,
@@ -39,10 +40,11 @@ defmodule Ternlo.CLI do
   end
 
   def compile(path, mode \\ :build), do: check(path) |> Ternlo.Project.compile(mode) |> unwrap()
-  defp unwrap({:ok, result}), do: result
+  defp unwrap(result, sources \\ %{})
+  defp unwrap({:ok, result}, _), do: result
 
-  defp unwrap({:error, path, ds}) do
-    errors(ds, path)
+  defp unwrap({:error, path, ds}, sources) do
+    errors(ds, path, sources[path])
     Mix.raise("Ternlo compilation failed")
   end
 
@@ -64,7 +66,24 @@ defmodule Ternlo.CLI do
     if Process.whereis(Mix.State), do: Mix.shell().info(message), else: IO.puts(message)
   end
 
-  def errors(errors, path) do
+  # Package verification also reports diagnostics here, before raising Mix.Error.
+  # Scope capture to this caller and restore normal rendering on every exit.
+  def check_result(path) do
+    key = {__MODULE__, :capture}
+    previous = Process.put(key, true)
+
+    try do
+      {:ok, check(path)}
+    catch
+      {:check_errors, file, ds, source} -> {:error, file, ds, source}
+    after
+      if previous, do: Process.put(key, previous), else: Process.delete(key)
+    end
+  end
+
+  def errors(errors, path, source \\ nil) do
+    if Process.get({__MODULE__, :capture}), do: throw({:check_errors, path, errors, source})
+
     Enum.each(errors, fn diagnostic ->
       message = Ternlo.Diagnostic.render(diagnostic, path)
 

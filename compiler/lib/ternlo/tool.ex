@@ -15,6 +15,7 @@ defmodule Ternlo.Tool do
   @help """
   Ternlo developer tools
     ternlo check|test|parse PROJECT
+    ternlo check --json PROJECT  (v1 diagnostics)
     ternlo build [--lexer elixir|ternlo] [--out DIR] [--cache DIR] [--jobs N] PROJECT
     ternlo plan WEB_PROJECT PLAN_SOURCE
     ternlo profile PROJECT
@@ -47,6 +48,8 @@ defmodule Ternlo.Tool do
 
   defp command(["--version"]),
     do: IO.puts("Ternlo #{Application.spec(:ternlo, :vsn)} • OTP #{System.otp_release()}")
+
+  defp command(["check", "--json", path]), do: respond(Ternlo.CheckReport.check(path))
 
   defp command(["plan", project, source]), do: IO.puts(Ternlo.Planner.plan(project, source))
   defp command(["profile", root]), do: IO.puts(Ternlo.Planner.profile(root))
@@ -93,6 +96,11 @@ defmodule Ternlo.Tool do
   end
 
   defp command(_), do: Mix.raise(@help)
+
+  defp respond({status, report}) do
+    IO.puts(JSON.encode!(report))
+    if status != 0, do: System.halt(status)
+  end
 
   defp new(template, path) when template in ~w(app lib rest workspace) do
     File.mkdir_p!(Path.dirname(Path.expand(path)))
