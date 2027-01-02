@@ -1,6 +1,6 @@
 # What would a Ternlo 1.0 proof cover?
 
-This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) check evaluator agreement and a separate typed fragment. The full V2 scope and V3–V7 remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
+This proposed contract uses the development preview at `9a7747a` as its reference. The [Lean models](../verification/README.md) cover evaluator agreement and fragments of V2–V4. Broader correspondence and V5–V7 remain proof obligations. Each claim applies only to the fragment and assumptions given here. The [1.0 verification track](https://github.com/gonz0w/Ternlo/issues/191) records decisions and evidence.
 
 For example, a proof that replay reconstructs stock assumes the snapshot contains the state of the correct journal prefix. A host can supply the wrong balance at the right position. Checking the position alone cannot detect that mistake.
 
@@ -22,6 +22,8 @@ For every claim below, require an accepted, reachable example as well as a negat
 
 ## V3 · Pending Results
 
+[Checked subset](../verification/README.md#result-transfer) includes nested tuple, record and argument construction. The [bootstrap examples](../compiler/test/result_transfer_test.exs) exercise actual failure during construction and after destructuring. The independent checker comparison remains open in [#197](https://github.com/gonz0w/Ternlo/issues/197).
+
 For checked calls with known handling contracts, track each pending Result through bindings, branches and argument evaluation. Prove each normal or propagated exit handles, returns, propagates or transfers every obligation to a checked recipient. A join keeps anything pending on either continuing path. Observe the pending set and the error returned to the nearest named fallible function. A process fault ends this claim.
 
 Compare the [obligation walk](../compiler/lib/ternlo/checker/obligations.ex) with the [rejection tests](../compiler/test/checker_test.exs). The checker rejects `handle(save(), save()?)` with `E3001` because a second-call error would bypass the handler while the first Result was pending. The test helper always succeeds. This conservative rejection cannot demonstrate reachable failure. Changing the propagated error type must also fail checking.
@@ -29,6 +31,8 @@ Compare the [obligation walk](../compiler/lib/ternlo/checker/obligations.ex) wit
 Use the [backend control](../compiler/test/backend_test.exs) to exercise both exits. The call `pair(3)` succeeds with fields 25 and 3. In `pair(-1)`, the first written field propagates `Rejected` before the division by zero in the next field. The caller `recover(-1)` returns zero. Require both traces in the model. A proof limited to successful executions would miss the second path.
 
 ## V4 · Effects and authority
+
+[Checked subset](../verification/README.md#authority-and-pure-calls) covers linked summaries, delegation and admission. The [import tests](../compiler/test/authority_transfer_test.exs) distinguish static acceptance from runtime permission. The independent checker comparison remains open in [#198](https://github.com/gonz0w/Ternlo/issues/198).
 
 **Purity.** With accurate effect signatures for primitives and callees, prove evaluation of a checked pure expression emits no protected event. Observe the ordered event trace, including nested calls. The [actor tests](../compiler/test/actors_test.exs) reject a pure send with `E2001`. A pure computation can still fault or loop.
 
@@ -59,7 +63,6 @@ The proposed Lean proofs concern definitions checked by the kernel under reviewe
 | Boundary | Disposition proposed for review |
 | --- | --- |
 | [Early grammar fixtures](../fixtures/v1/README.md) list an unsupported actor, while the current counter runs | The parser rejects an empty actor with `P1005` because it lacks state and handlers. Keep that negative case. Include supported actor protocols in V5. |
-| [Result design](../design/types.md) permits moving pending Results into tuples and records | The [checker](../compiler/lib/ternlo/checker/obligations.ex) walks tuple patterns but rejects constructing a tuple containing a pending Result with `E3001`. Exclude aggregate transfer from the first theorem. Require separate accepted and rejected cases for tuples and records before claiming support. |
 | [Flow examples](../design/flow.md) discuss collections of Results and capturing capabilities | Require explicit handling and delegation rules before extending V3 or V4 to collections, generic callbacks or escaping closures. |
 | [Persistent actors](../design/m19-persistent.md) restrict checkpoint positions while the older audit API accepts other positions | Apply the interval premise only to the generated recovery interface. Assess the audit API separately. |
 | Binary patterns, numeric ranges, inference, interfaces, lease cleanup, async tasks, packages, networking and native workers | Outside the initial proof fragment. Classify each stable use and its evidence before extending a claim. |

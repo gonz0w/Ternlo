@@ -57,3 +57,22 @@ For unguarded rows, the model searches in source order for each of the three inh
 The [comparison](check_cases.exs) consumes all seven nonempty subsets of the three disjoint patterns and two wildcard controls from Lean. It replays missing witnesses and checks acceptance, diagnostic category and exact byte span. For example, None and Some(false) leave Some(true) uncovered. A separate closed variant case rejects an outer wildcard hiding a missing named constructor even though it covers every current value. Guards, unreachable arms and explicit constructor policy need separate checks beyond the coverage theorem.
 
 Both lexer modes feed the same bootstrap checker. A self-hosted lexer cannot establish agreement between two type checkers. Replay this corpus through the independent checker when [#114](https://github.com/gonz0w/Ternlo/issues/114) and #115 supply that path.
+
+## Result transfer
+
+The [transfer model](Transfers.lean) separates a static judgment from possible runtime traces. The [gate](TransfersContract.lean) checks `Results.conserved` for both normal and propagated exits. Every identifier present on entry or created during a checked terminating run appears in the settlement trace. Give distinct obligations fresh identifiers. This is a membership guarantee, with no uniqueness or exactly-once claim.
+
+- Bindings and intermediate operands occupy a stack. A push makes a Result pending. Packing a tuple, record or argument list combines the last two fields in written order. Larger aggregates nest. Unpacking and exchanging stack entries model destructuring and local use.
+- A match handles a Result. A checked call or return transfers all obligations in its payload to a recipient. These steps assume the recipient contract. Ignoring a payload is permitted only when it carries no obligations.
+- A branch includes the continuation in each arm. Both must check. The [bootstrap walk](../compiler/lib/ternlo/checker/obligations.ex) instead joins live bindings by union. A propagation step checks all outstanding siblings before either outcome. Error-type compatibility is checked separately in the compiler.
+- The runtime relation permits unchecked loss at an early exit. The [negative witness](TransfersExamples.lean) creates two jobs and settles only the second. Its static derivation is impossible. This models the failing path in the argument-order example. Faults, nontermination, generic summaries, untracked collections and remote delivery are outside the theorem.
+
+The [compiler tests](../compiler/test/result_transfer_test.exs) include both nesting directions. In `ordered`, the tag expression runs first and can safely propagate before the job exists. Reversing written order leaves a pending job and raises E3001. In `run`, a pending tuple crosses a function boundary and the extracted job can still propagate failure. See the [handling contract](../design/types.md#4-results-and-control-flow).
+
+## Authority and pure calls
+
+`Authority.pureSilent` rules out a protected event from a checked pure body, including nested calls. Imported code is represented by its linked body with a checked effect summary. `Authority.authorized` starts from an environment derived from host-issued grants. Every modeled event uses an issued grant with matching scope that is live at admission. A forwarding step only passes a grant already present. These proofs share no assumption that checking itself executes the program.
+
+The [import tests](../compiler/test/authority_transfer_test.exs) check a helper through both lexers without loading it. In a separate VM the [launcher](../compiler/src/ternlo_rt.erl) requires both supervisor and output scopes to construct Grants. The [provider tests](../compiler/test/provider_check_test.exs) impose additional forwarding rules. The [loader](../compiler/test/provider_loader_test.exs) exercises revocation and the [broker tests](../compiler/test/otp_broker_test.exs) exercise expiry. The model takes the live decision at the event as an input. It does not prove timers, host issuance, external messages, foreign code, provider implementations or rollback of already admitted work.
+
+Both compiler paths still use one bootstrap checker. Replay the Result and authority cases against the [self-hosted checker](https://github.com/gonz0w/Ternlo/issues/116) before closing the corresponding verification issues.
