@@ -92,6 +92,10 @@ class MCP(unittest.TestCase):
             symbol = "web.validation.reading"
             query = self.call("ternlo_query", {"symbol": symbol})
             self.assertEqual(query, json.loads(subprocess.check_output([CLI, "query", root, symbol])))
+            context = self.call("ternlo_context", {"subject": symbol, "budget": 700})
+            cli_context = subprocess.check_output([CLI, "context", root, symbol, "--budget", "700"])
+            self.assertEqual(context, json.loads(cli_context))
+            self.assertLessEqual(len(cli_context.rstrip()), 700)
             stale = self.call("ternlo_query", {"symbol": symbol, "snapshot": "old"}, True)
             self.assertEqual(stale["error"], "stale")
             point = {"line": 14, "character": 45}
