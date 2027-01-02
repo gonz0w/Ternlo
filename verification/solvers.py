@@ -45,24 +45,31 @@ def run(command, query):
     return response.stdout
 
 
+def check_version(actual, expected):
+    if actual != expected and not actual.startswith(expected + " "):
+        raise ValueError(f"unexpected version {actual}")
+
+
+def trial(exe, version, flags):
+    actual = run([exe, "--version"], "").splitlines()[0]
+    check_version(actual, version)
+    print(actual, flush=True)
+    start = time.monotonic()
+    for name in CASES:
+        for relaxed in (False, True):
+            result = run([exe, *flags], encode(name, relaxed))
+            print(name, "relaxed" if relaxed else "strict",
+                  classify(result, name, relaxed), flush=True)
+    print(f"six processes in {time.monotonic() - start:.3f}s")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("z3")
     parser.add_argument("cvc5")
     args = parser.parse_args()
-    for exe, version, flags in [(args.z3, "Z3 version 5.5.0", ["-in", "-smt2"]),
-                                (args.cvc5, "This is cvc5 version 1.5.0", ["--lang=smt2"])]:
-        actual = run([exe, "--version"], "").splitlines()[0]
-        if not actual.startswith(version):
-            raise ValueError(f"unexpected version {actual}")
-        print(actual, flush=True)
-        start = time.monotonic()
-        for name in CASES:
-            for relaxed in (False, True):
-                result = run([exe, *flags], encode(name, relaxed))
-                print(name, "relaxed" if relaxed else "strict",
-                      classify(result, name, relaxed), flush=True)
-        print(f"six processes in {time.monotonic() - start:.3f}s")
+    trial(args.z3, "Z3 version 5.5.0", ["-in", "-smt2"])
+    trial(args.cvc5, "cvc5 1.5.0", ["--lang=smt2"])
 
 
 if __name__ == "__main__":

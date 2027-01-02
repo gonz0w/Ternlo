@@ -91,26 +91,31 @@ defmodule CompareGenerated do
     {x - y, [{x, y}]}
   end
 
-  defp compare(mode, pairs) do
-    Ternlo.BootstrapLexer.with_lexer(mode, fn ->
-      for {good, bad} <- pairs do
-        {inspect_term(good, true), inspect_term(bad, false)}
-      end
-    end)
+  defp compare(selector, mode, pairs) do
+    run = fn ->
+      observations =
+        for {good, bad} <- pairs do
+          {inspect_term(good, true), inspect_term(bad, false)}
+        end
+
+      # Only validated integer terms enter this compilation unit.
+      functions =
+        for {{term, _}, i} <- Enum.with_index(pairs) do
+          "pub pure fn f#{i}() -> Int { #{C.render(term)} }\n"
+        end
+
+      {:ok, artifact} = Ternlo.compile("module gencheck\n" <> @helper <> Enum.join(functions))
+      {observations, artifact}
+    end
+
+    apply(Ternlo.BootstrapLexer, selector, [mode, run])
   end
 
-  def check do
+  def check(selector \\ :with_lexer) when selector in [:with_lexer, :with_frontend] do
     # Retain both mutation witnesses independently of future generator changes.
     pairs = [{{{0, 0}, {0, 1}}, true} | C.corpus(@seed)]
-    results = compare("elixir", pairs)
-    ^results = compare("ternlo", pairs)
-    # Only validated, generated integer terms enter this compilation unit.
-    functions =
-      for {{term, _}, i} <- Enum.with_index(pairs) do
-        "pub pure fn f#{i}() -> Int { #{C.render(term)} }\n"
-      end
-
-    {:ok, artifact} = Ternlo.compile("module gencheck\n" <> @helper <> Enum.join(functions))
+    {results, artifact} = compare(selector, "elixir", pairs)
+    {^results, ^artifact} = compare(selector, "ternlo", pairs)
     expected = for {{term, _}, i} <- Enum.with_index(pairs), do: {"f#{i}", elem(C.eval(term), 0)}
 
     {log, status} =
@@ -124,7 +129,7 @@ defmodule CompareGenerated do
     if status != 0, do: raise(log)
 
     IO.puts(
-      "seed #{@seed}: #{length(pairs)} valid IR traces and OTP values, #{length(pairs)} E1001 variants"
+      "#{selector} seed #{@seed}: #{length(pairs)} valid IR traces and OTP values, #{length(pairs)} E1001 variants"
     )
   end
 end

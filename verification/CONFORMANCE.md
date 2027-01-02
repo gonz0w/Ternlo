@@ -72,3 +72,55 @@ Run the Lean and compiler replays with the [normal checks](README.md#run-locally
 and the two focused test files from compiler. These cases cover one fault per
 encoding. They cannot establish general pattern coverage, arbitrary stack safety
 or replay equivalence.
+
+## Trial results and decision
+
+On Apple silicon at bootstrap revision `4d0b9ab`, seed 204 covered 12 generated
+pairs plus one retained pair. Both lexer paths shared the parser and checker.
+The comparison also ran on a separate export of the [#250 frontend
+candidate](https://github.com/gonz0w/Ternlo/commit/2792fd9bb1932977735f61e1a522e5306ef1c165).
+With that interface available, run the following from compiler to select the
+complete frontend explicitly. Missing support fails the command.
+
+```sh
+mix run --no-start -r ../verification/compare_generated.exs -e 'CompareGenerated.check(:with_frontend)'
+```
+
+Each comparison requires identical valid artifacts including IR, BEAM and
+manifest before executing the shared artifact. The full frontend still shares
+the bootstrap checker and backend. The IR trace records helper calls, while the
+OTP check compares returned values. No successive compiler claim follows.
+
+Both isolated mutations were detected. The checker failure reduced to returning
+`true` from an Int function. The lowering failure reduced to
+`delta(delta(0, 0), delta(0, 1))`. Reversing the temporary bindings preserves
+the result 1 but changes the first call from (0, 0) to (0, 1). Neither mutation
+survived. This does not measure coverage of unrelated checker or lowering rules.
+Keep the dependency-free grammar and these two local controls. The approved
+bounds are 64 generated cases and four isolated mutations per run.
+
+For the optional solver replay, verify the official Apple silicon archives
+against these SHA-256 digests before extracting into a temporary directory.
+
+| Archive | SHA-256 |
+| --- | --- |
+| [Z3 5.5.0](https://github.com/Z3Prover/z3/releases/download/z3-5.5.0/z3-5.5.0-arm64-osx-13.3.zip) | `ee0afc8a316653cf3b81a6aeb715d69fe910b761465d2e9f0d8d42de2e6bc44b` |
+| [cvc5 1.5.0](https://github.com/cvc5/cvc5/releases/download/cvc5-1.5.0/cvc5-macOS-arm64-static.zip) | `6958a0816f2dffda05ba1fa576e4614fceeaf58651132c5e5100860f304694de` |
+
+```sh
+python3 -B verification/solvers.py /path/to/z3 /path/to/cvc5
+(cd compiler && mix test test/result_transfer_test.exs:76 test/persistent_test.exs:72 --warnings-as-errors)
+```
+
+Both tools returned unsat for all three strict queries and sat with the three
+listed witnesses after removing the guards. Six subprocesses took 0.047 s
+for Z3 and 0.031 s for cvc5 on one local run, excluding version checks.
+The two archives and selected extracted files occupied 176 MiB. The initial
+cvc5 banner check stopped before any query. The runner now accepts the official
+version line and rejects other versions.
+
+Keep both as optional local cross-checks. Do not add a solver to the trusted
+base or required CI. These small finite domains already have direct Lean and
+compiler replays, and both solvers share one encoding, so agreement cannot
+expose a shared specification mistake. Reconsider automation if larger bounds
+yield useful new counterexamples. No solver is downloaded by the test suite.
