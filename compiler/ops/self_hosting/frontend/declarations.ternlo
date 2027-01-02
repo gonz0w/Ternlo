@@ -1,10 +1,11 @@
 module frontend.declarations
 
-import frontend.layout.{ Token }
+import frontend.layout.{ Token, logical }
 import std.list
+import std.map
 import std.text
 
-// Named fields mirror the reference maps. Only expression interiors are deferred.
+// Named fields mirror the reference maps. Series preserves child order.
 pub type Tree {
     Branch(String, Int, Int, List<(String, Tree)>),
     Leaf(Token),
@@ -13,7 +14,6 @@ pub type Tree {
     Flag(Bool),
     Label(String),
     Number(Int),
-    Hole(Int, Int),
 }
 
 pub type Problem {
@@ -27,18 +27,23 @@ pub type Problem {
 
 pub type Outcome { Parsed(Tree), Invalid(List<Problem>) }
 
-type Cursor { now: Token, rest: List<Token>, end_pos: Int }
-type Fault { at: Cursor, code: String, message: String }
+pub type Chunk { Plain(String), Embedded(List<Token>), Broken(Problem) }
+
+type Cursor { now: Token, rest: List<Token>, end_pos: Int, chunks: Map<Int, List<Chunk>> }
+type Fault { at: Cursor, report: Problem }
 
 pure fn step(s: Cursor) -> Cursor {
     match s.rest {
         [] => s,
-        [t, ..tail] => Cursor(now: t, rest: tail, end_pos: s.now.stop),
+        [t, ..tail] => Cursor(now: t, rest: tail, end_pos: s.now.stop, chunks: s.chunks),
     }
 }
 
 pure fn check(ok: Bool, s: Cursor, message: String, code: String) -> Result<Unit, Fault> {
-    if ok { Ok(()) } else { Err(Fault(at: s, code: code, message: message)) }
+    let t = s.now
+    if ok { Ok(()) } else {
+        Err(Fault(at: s, report: Problem(code: code, message: message, start: t.start, stop: t.stop, line: t.line, column: t.column)))
+    }
 }
 
 pure fn require(ok: Bool, s: Cursor, message: String) -> Unit ! Fault {
@@ -77,42 +82,7 @@ pure fn path(s: Cursor) -> (List<Tree>, Cursor) ! Fault {
     }
 }
 
-// Stop before the enclosing separator. Strings are already single tokens.
-pure fn skip_nested(s: Cursor, depth: Int) -> Cursor {
-    match s.now.text {
-        "" => s,
-        "," | ")" if depth == 0 => s,
-        _ if s.now.kind == "newline" && depth == 0 => s,
-        r"}" if depth == 0 => s,
-        "(" | "[" | r"{" => skip_nested(step(s), depth + 1),
-        ")" | "]" | r"}" => skip_nested(step(s), depth - 1),
-        _ => skip_nested(step(s), depth),
-    }
-}
-
-pure fn expression(s: Cursor) -> (Tree, Cursor) ! Fault {
-    let t = skip_nested(s, 0)
-    check(t.now.start != s.now.start, s, "expected an expression", "P1003")?
-    (Hole(s.now.start, t.end_pos), t)
-}
-
-pure fn block_end(s: Cursor, depth: Int) -> Cursor {
-    match s.now.text {
-        "" => s,
-        r"}" if depth == 0 => s,
-        r"}" => block_end(step(s), depth - 1),
-        r"{" => block_end(step(s), depth + 1),
-        _ => block_end(step(s), depth),
-    }
-}
-
-pure fn body(s: Cursor) -> (Tree, Cursor) ! Fault {
-    let first = expect(s, r"{")?
-    let t = expect(block_end(first, 0), r"}")?
-    (Hole(s.now.start, t.end_pos), t)
-}
-
-type Element { Member, Variable, Reference, Field, Variant, Parameter, Argument }
+type Element { Member, Variable, Reference, Field, Variant, Parameter, Argument, Expr, ParamName, Pattern, Payload, Entry, Arm }
 
 pure fn element(s: Cursor, mode: Element) -> (Tree, Cursor) ! Fault {
     match mode {
@@ -122,7 +92,17 @@ pure fn element(s: Cursor, mode: Element) -> (Tree, Cursor) ! Fault {
         },
         Variable => (Leaf(s.now), take(s, "type")?),
         Reference => type_ref(s)?,
-        Argument => expression(s)?,
+        Argument => argument(s)?,
+        Expr => expression(s)?,
+        ParamName => (Leaf(s.now), take(s, "name")?),
+        Pattern => pattern(s)?,
+        Payload => pattern_arg(s)?,
+        Arm => arm(s)?,
+        Entry => {
+            let (key, colon) = expression(s)?
+            let (value, tail) = expression(expect(colon, ":")?)?
+            (Series([key, value]), tail)
+        },
         Field => {
             let t = take(s, "name")?
             let (value, tail) = type_ref(expect(t, ":")?)?
@@ -156,7 +136,17 @@ pure fn sequence(s: Cursor, close: String, mode: Element, acc: List<Tree>) -> (L
         (list.reverse(acc), step(s))
     } else {
         let (item, t) = element(s, mode)?
-        sequence(separator(t, close)?, close, mode, [item, ..acc])?
+        // A map entry or expanded match arm contributes several children.
+        let next = match item {
+            Series(xs) => list.fold(xs, acc, (out, x) => [x, ..out]),
+            Branch(_, _, _, _) => [item, ..acc],
+            Leaf(_) => [item, ..acc],
+            Missing => [item, ..acc],
+            Flag(_) => [item, ..acc],
+            Label(_) => [item, ..acc],
+            Number(_) => [item, ..acc],
+        }
+        sequence(separator(t, close)?, close, mode, next)?
     }
 }
 
@@ -216,7 +206,6 @@ pure fn decorate(item: Tree, start: Int, extra: List<(String, Tree)>) -> Tree {
         Flag(_) => item,
         Label(_) => item,
         Number(_) => item,
-        Hole(_, _) => item,
     }
 }
 
@@ -289,12 +278,12 @@ pure fn decimal(input: String, n: Int) -> Int {
     }
 }
 
-pure fn endpoint(s: Cursor) -> (Tree, Cursor) ! Fault {
+pure fn endpoint(s: Cursor) -> (Int, Cursor) ! Fault {
     let digits = accept(s, "-")
     let t = take(digits, "int")?
     require(text.byte_length(digits.now.text) <= 4096, t, "range endpoint too large")?
     let value = decimal(digits.now.text, 0)
-    (Number(if s.now.text == "-" { -value } else { value }), t)
+    (if s.now.text == "-" { -value } else { value }, t)
 }
 
 pure fn data(s: Cursor) -> (Tree, Cursor) ! Fault {
@@ -311,7 +300,7 @@ pure fn data(s: Cursor) -> (Tree, Cursor) ! Fault {
         let (lo, dots) = endpoint(first)?
         let (hi, t) = endpoint(expect(dots, "..=")?)?
         require(!hidden, s, "use an opaque record for a refined value")?
-        (node("refinement", s, t, [("base", Leaf(base.now)), ("measure", Leaf(measure.now)), ("lo", lo), ("hi", hi), ..fields]), t)
+        (node("refinement", s, t, [("base", Leaf(base.now)), ("measure", Leaf(measure.now)), ("lo", Number(lo)), ("hi", Number(hi)), ..fields]), t)
     } else {
         let record = step(open).now.kind == "name"
         let (items, t) = enclosed(open, r"{", r"}", if record { Field } else { Variant }, true)?
@@ -454,11 +443,6 @@ pure fn line(s: Cursor, imports: Bool) -> (Tree, Cursor, Bool) ! Fault {
     }
 }
 
-pure fn problem(f: Fault) -> Problem {
-    let t = f.at.now
-    Problem(code: f.code, message: f.message, start: t.start, stop: t.stop, line: t.line, column: t.column)
-}
-
 // Use precisely the reference recovery set, even for contextual keywords.
 pure fn sync(s: Cursor) -> Cursor {
     if s.now.kind == "eof" {
@@ -482,7 +466,7 @@ pure fn declarations(start: Cursor, name: List<Tree>, s: Cursor, items: List<Tre
     } else {
         match line(s, imports) {
             Ok((item, t, allowed)) => declarations(start, name, t, [item, ..items], errors, allowed),
-            Err(f) => declarations(start, name, sync(f.at), items, [problem(f), ..errors], imports),
+            Err(f) => declarations(start, name, sync(f.at), items, [f.report, ..errors], imports),
         }
     }
 }
@@ -492,15 +476,436 @@ pure fn header(s: Cursor) -> (List<Tree>, Cursor) ! Fault {
 }
 
 // Input is the complete logical stream, including the scanner's EOF token.
-pub pure fn parse(tokens: List<Token>) -> Outcome {
+pub pure fn parse(tokens: List<Token>, chunks: Map<Int, List<Chunk>>) -> Outcome {
     match tokens {
         [] => Invalid([Problem(code: "P1001", message: "expected 'module'", start: 0, stop: 0, line: 1, column: 1)]),
         [first, ..rest] => {
-            let s = Cursor(now: first, rest: rest, end_pos: first.start)
+            let s = Cursor(now: first, rest: rest, end_pos: first.start, chunks: chunks)
             match header(s) {
                 Ok((name, t)) => declarations(s, name, t, [], [], true),
-                Err(f) => Invalid([problem(f)]),
+                Err(f) => Invalid([f.report]),
             }
+        },
+    }
+}
+
+// A lambda consumes its own arrow. Guards and comprehension filters start
+// at climb instead so the surrounding construct keeps its arrow.
+pure fn lambda_head(s: Cursor) -> Bool {
+    let t = step(s)
+    if s.now.text == ")" { t.now.text == "=>" } else if s.now.kind != "name" { false } else {
+        match t.now.text {
+            ")" => step(t).now.text == "=>",
+            "," => lambda_head(step(t)),
+            _ => false,
+        }
+    }
+}
+
+pure fn expression(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let single = (s.now.kind == "name" || s.now.kind == "wildcard") && step(s).now.text == "=>"
+    if single || (s.now.text == "(" && lambda_head(step(s))) {
+        let (params, arrow) = if single { ([Leaf(s.now)], step(s)) } else { enclosed(s, "(", ")", ParamName, false)? }
+        let (value, t) = expression(expect(arrow, "=>")?)?
+        (node("lambda", s, t, [("params", Series(params)), ("body", value)]), t)
+    } else {
+        climb(s, 1)?
+    }
+}
+
+pure fn precedence(op: String) -> Int {
+    match op {
+        "|>" => 1,
+        "||" => 2,
+        "&&" => 3,
+        "==" | "!=" | "<" | ">" | "<=" | ">=" => 4,
+        "+" | "-" => 5,
+        "*" | "/" | "%" => 6,
+        _ => 0,
+    }
+}
+
+pure fn climb(s: Cursor, minimum: Int) -> (Tree, Cursor) ! Fault {
+    let (left, t) = unary(s)?
+    infix_tail(s, left, t, minimum)?
+}
+
+pure fn infix_tail(start: Cursor, left: Tree, s: Cursor, minimum: Int) -> (Tree, Cursor) ! Fault {
+    let prec = precedence(s.now.text)
+    if prec < minimum {
+        (left, s)
+    } else if prec == 1 {
+        let head = step(s)
+        let (token, next) = element(head, Member)?
+        let target = node("reference", head, next, [("token", token)])
+        let (callee, open) = member_chain(head, target, next)?
+        let (args, t) = enclosed(open, "(", ")", Argument, false)?
+        check(t.now.text != "?", t, "wrap the pipeline in parentheses before '?'", "P1102")?
+        let pipe = node("pipeline", start, t, [("input", left), ("target", callee), ("args", Series(args))])
+        infix_tail(start, pipe, t, minimum)?
+    } else {
+        // A closing generic bracket keeps its newline until recognized as an operator.
+        let rhs = if s.now.text == ">" && step(s).now.kind == "newline" { step(step(s)) } else { step(s) }
+        let (right, t) = climb(rhs, prec + 1)?
+        check(prec != 4 || precedence(t.now.text) != 4, t, "comparisons cannot chain", "P1101")?
+        let value = node("binary_op", start, t, [("left", left), ("op", Leaf(s.now)), ("right", right)])
+        infix_tail(start, value, t, minimum)?
+    }
+}
+
+pure fn unary(s: Cursor) -> (Tree, Cursor) ! Fault {
+    if s.now.text == "-" || s.now.text == "!" {
+        let (value, t) = unary(step(s))?
+        (node("unary", s, t, [("op", Leaf(s.now)), ("value", value)]), t)
+    } else {
+        let (value, t) = primary(s)?
+        postfix(s, value, t)?
+    }
+}
+
+pure fn member_chain(start: Cursor, value: Tree, s: Cursor) -> (Tree, Cursor) ! Fault {
+    if s.now.text == "." {
+        let (name, t) = element(step(s), Member)?
+        let field = node("member", start, t, [("receiver", value), ("name", name)])
+        member_chain(start, field, t)?
+    } else { (value, s) }
+}
+
+pure fn postfix(start: Cursor, value: Tree, s: Cursor) -> (Tree, Cursor) ! Fault {
+    let (target, t) = member_chain(start, value, s)?
+    match t.now.text {
+        "(" => {
+            let (args, u) = enclosed(t, "(", ")", Argument, false)?
+            let call = node("call", start, u, [("target", target), ("args", Series(args))])
+            postfix(start, call, u)?
+        },
+        "?" => postfix(start, node("propagate", start, step(t), [("value", target)]), step(t))?,
+        _ => (target, t),
+    }
+}
+
+pure fn argument(s: Cursor) -> (Tree, Cursor) ! Fault {
+    if s.now.text == ".." || (s.now.kind == "name" && step(s).now.text == ":") {
+        let first = if s.now.text == ".." { step(s) } else { step(step(s)) }
+        let (value, t) = expression(first)?
+        (node("named", s, t, [("name", Leaf(s.now)), ("value", value)]), t)
+    } else if s.now.text == "." {
+        let t = take(step(s), "name")?
+        (node("projection", s, t, [("name", Leaf(step(s).now))]), t)
+    } else { expression(s)? }
+}
+
+pure fn body(s: Cursor) -> (Tree, Cursor) ! Fault {
+    statements(s, expect(s, r"{")?, [])?
+}
+
+pure fn statements(start: Cursor, s: Cursor, items: List<Tree>) -> (Tree, Cursor) ! Fault {
+    if s.now.text == r"}" {
+        (node("block", start, step(s), [("items", Series(list.reverse(items)))]), step(s))
+    } else {
+        let (item, t) = match s.now.text {
+            "let" => {
+                let (pat, after_pat) = pattern(step(s))?
+                let (annotation, eq) = maybe_type(after_pat, ":")?
+                let (value, u) = expression(expect(eq, "=")?)?
+                (node("let", s, u, [("pattern", pat), ("type", annotation), ("value", value)]), u)
+            },
+            "break" | "continue" => (node(s.now.text, s, step(s), []), step(s)),
+            _ => expression(s)?,
+        }
+        require(t.now.text == r"}" || t.now.kind == "newline", t, r"expected a line break or '}'")?
+        let next = if t.now.kind == "newline" { step(t) } else { t }
+        statements(start, next, [item, ..items])?
+    }
+}
+
+pure fn before_block(s: Cursor) -> (Tree, Cursor) ! Fault {
+    if (s.now.text == "map" || s.now.text == "set") && step(s).now.text == r"{" {
+        (node("reference", s, step(s), [("token", Leaf(s.now))]), step(s))
+    } else { expression(s)? }
+}
+
+pure fn conditional(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let (condition, open) = before_block(step(s))?
+    let (yes, next) = body(open)?
+    let (no, t) = if next.now.text != "else" {
+        (Missing, next)
+    } else if step(next).now.text == "if" {
+        conditional(step(next))?
+    } else { body(step(next))? }
+    (node("if", s, t, [("condition", condition), ("then", yes), ("else", no)]), t)
+}
+
+pure fn filter_guard(s: Cursor) -> (Tree, Cursor) ! Fault {
+    if s.now.text == "if" { climb(step(s), 1)? } else { (Missing, s) }
+}
+
+pure fn comprehension(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let (pat, marker) = pattern(step(step(s)))?
+    let (source, next) = climb(expect(marker, "in")?, 1)?
+    let (guard, arrow) = filter_guard(next)?
+    let (value, close) = expression(expect(arrow, "=>")?)?
+    let t = expect(close, "]")?
+    (node("comprehension", s, t, [("pattern", pat), ("source", source), ("guard", guard), ("body", value)]), t)
+}
+
+pure fn elements(start: Cursor, s: Cursor, mode: Element, items: List<Tree>, spread: Bool, valid: Bool) -> (Tree, Cursor) ! Fault {
+    if s.now.text == "]" {
+        require(valid, start, "a single list tail must come last")?
+        let kind = if spread { "cons" } else { "list" }
+        (node(kind, start, step(s), [("items", Series(list.reverse(items)))]), step(s))
+    } else {
+        let (value, t) = element(accept(s, ".."), mode)?
+        elements(start, separator(t, "]")?, mode, [value, ..items], s.now.text == "..", valid && !spread)?
+    }
+}
+
+pure fn primary(s: Cursor) -> (Tree, Cursor) ! Fault {
+    match s.now.text {
+        "using" => {
+            let name = step(s)
+            let (acquire, open) = expression(expect(take(name, "name")?, "=")?)?
+            let (value, t) = body(open)?
+            (node("using", s, t, [("name", Leaf(name.now)), ("acquire", acquire), ("body", value)]), t)
+        },
+        "match" => {
+            let (value, open) = before_block(step(s))?
+            let (arms, t) = enclosed(open, r"{", r"}", Arm, true)?
+            (node("match", s, t, [("value", value), ("arms", Series(arms))]), t)
+        },
+        "if" => conditional(s)?,
+        r"{" => body(s)?,
+        "(" => {
+            let (items, t) = enclosed(s, "(", ")", Expr, false)?
+            let kind = match list.length(items) {
+                0 => "unit",
+                1 => "group",
+                _ => "tuple",
+            }
+            (node(kind, s, t, [("items", Series(items))]), t)
+        },
+        "[" if step(s).now.text == "for" => comprehension(s)?,
+        "[" => elements(s, step(s), Expr, [], false, true)?,
+        "map" | "set" if step(s).now.text == r"{" => {
+            let mode = if s.now.text == "map" { Entry } else { Expr }
+            let (items, t) = enclosed(step(s), r"{", r"}", mode, false)?
+            (node(s.now.text, s, t, [("items", Series(items))]), t)
+        },
+        "bytes" if step(s).now.text == "[" => {
+            let (items, t) = enclosed(step(s), "[", "]", Expr, false)?
+            (node("bytes", s, t, [("items", Series(items))]), t)
+        },
+        "for" => {
+            let (pat, marker) = pattern(step(s))?
+            let (source, open) = before_block(expect(marker, "in")?)?
+            let (value, t) = body(open)?
+            (node("loop", s, t, [("pattern", pat), ("source", source), ("body", value)]), t)
+        },
+        _ => match s.now.kind {
+            "multi" | "interpolated" => string_expr(s)?,
+            "name" | "type" => (node("reference", s, step(s), [("token", Leaf(s.now))]), step(s)),
+            "int" | "float" | "decimal" | "string" | "raw" => literal_node(s),
+            _ => {
+                check(s.now.text == "true" || s.now.text == "false", s, "expected an expression", "P1003")?
+                literal_node(s)
+            },
+        },
+    }
+}
+
+pure fn literal_node(s: Cursor) -> (Tree, Cursor) {
+    (node("literal", s, step(s), [("token", Leaf(s.now))]), step(s))
+}
+
+pure fn pattern_arg(s: Cursor) -> (Tree, Cursor) ! Fault {
+    if s.now.text == ".." {
+        (node("omit", s, step(s), []), step(s))
+    } else if s.now.kind == "name" && step(s).now.text == ":" {
+        let next = step(step(s))
+        let (value, t) = if next.now.text == "," || next.now.text == ")" {
+            (node("binding", s, next, [("name", Leaf(s.now))]), next)
+        } else { pattern(next)? }
+        (node("field_pattern", s, t, [("name", Leaf(s.now)), ("value", value)]), t)
+    } else { pattern(s)? }
+}
+
+pure fn constructor(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let (alias, first) = if s.now.kind == "name" { (Leaf(s.now), step(step(s))) } else { (Missing, s) }
+    let next = take(first, "type")?
+    let (owner, name, open) = if next.now.text == "." {
+        (Leaf(first.now), Leaf(step(next).now), take(step(next), "type")?)
+    } else { (Missing, Leaf(first.now), next) }
+    let (args, t) = optional(open, "(", ")", Payload)?
+    (node("constructor", s, t, [("name", name), ("owner", owner), ("alias", alias), ("args", Series(args))]), t)
+}
+
+pure fn pattern(s: Cursor) -> (Tree, Cursor) ! Fault {
+    match s.now.text {
+        "<" => {
+            let (parts, t) = segments(double(s, "<")?, [])?
+            (node("binary_pattern", s, t, [("segments", Series(parts))]), t)
+        },
+        "(" if step(s).now.text == ")" => (node("unit", s, step(step(s)), []), step(step(s))),
+        "[" => elements(s, step(s), Pattern, [], false, true)?,
+        "(" => {
+            let (items, t) = enclosed(s, "(", ")", Pattern, true)?
+            check(list.length(items) >= 2, s, "tuple pattern needs two or more components", "P1004")?
+            (node("tuple", s, t, [("items", Series(items))]), t)
+        },
+        "-" => {
+            let t = take(step(s), "int")?
+            (node("negative", s, t, [("token", Leaf(step(s).now))]), t)
+        },
+        "true" | "false" => literal_node(s),
+        _ => match s.now.kind {
+            "type" => constructor(s)?,
+            "name" if step(s).now.text == "." => constructor(s)?,
+            "name" => (node("binding", s, step(s), [("name", Leaf(s.now))]), step(s)),
+            "wildcard" => (node("wildcard", s, step(s), []), step(s)),
+            "int" | "string" | "raw" => literal_node(s),
+            _ => {
+                check(false, s, "expected a pattern", "P1004")?
+                (Missing, s)
+            },
+        },
+    }
+}
+
+pure fn double(s: Cursor, c: String) -> Cursor ! Fault {
+    let t = step(s)
+    check(s.now.text == c && t.now.text == c && s.now.stop == t.now.start, s, "expected '{c}{c}'", "P1201")?
+    step(t)
+}
+
+pure fn format_code(code: String) -> Bool {
+    match code {
+        "u8" | "u16be" | "u16le" | "u32be" | "u32le" | "u64be" | "u64le" => true,
+        "i8" | "i16be" | "i16le" | "i32be" | "i32le" | "i64be" | "i64le" => true,
+        _ => false,
+    }
+}
+
+pure fn segment(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let binding = s.now.kind == "name" || s.now.kind == "wildcard"
+    check(binding || s.now.kind == "int" || s.now.text == "-", s, "expected a binary field", "P1201")?
+    let (value, colon) = pattern(s)?
+    let format = expect(colon, ":")?
+    let (size, t) = if format.now.text == "bytes" {
+        check(binding && step(s).now.text != ".", s, "expected a bytes binding", "P1204")?
+        let n = expect(step(format), "(")?
+        check(n.now.kind == "name" || n.now.kind == "int", n, "expected a length or field name", "P1204")?
+        (Leaf(n.now), expect(step(n), ")")?)
+    } else {
+        check(format_code(format.now.text), format, "invalid binary format, expected u8, i8 or a 16/32/64-bit integer with be/le", "P1202")?
+        (Missing, step(format))
+    }
+    (node("segment", s, t, [("value", value), ("format", Leaf(format.now)), ("size", size)]), t)
+}
+
+pure fn segments(s: Cursor, acc: List<Tree>) -> (List<Tree>, Cursor) ! Fault {
+    match s.now.text {
+        ">" => (list.reverse(acc), double(s, ">")?),
+        ".." => {
+            let name = step(s)
+            check(name.now.kind == "name" || name.now.kind == "wildcard", name, "expected rest binding", "P1203")?
+            let rest = node("rest", s, step(name), [("name", Leaf(name.now))])
+            let close = accept(step(name), ",")
+            check(close.now.text == ">", close, "rest must be the final binary segment", "P1203")?
+            (list.reverse([rest, ..acc]), double(close, ">")?)
+        },
+        _ => {
+            let (part, next) = segment(s)?
+            check(next.now.text == "," || next.now.text == ">", next, "expected ',' or '>>'", "P1201")?
+            segments(accept(next, ","), [part, ..acc])?
+        },
+    }
+}
+
+pure fn is_literal_node(s: Cursor) -> Bool {
+    match s.now.kind {
+        "int" | "raw" | "string" => true,
+        _ => s.now.text == "-" || s.now.text == "true" || s.now.text == "false",
+    }
+}
+
+pure fn alternatives(s: Cursor, acc: List<Tree>, allowed: Bool) -> (List<Tree>, Cursor) ! Fault {
+    if s.now.text == "|" {
+        let next = step(s)
+        let (item, t) = pattern(next)?
+        require(allowed && list.length(acc) < 16 && is_literal_node(next), s, "use up to 16 literal alternatives")?
+        alternatives(t, [item, ..acc], true)?
+    } else { (list.reverse(acc), s) }
+}
+
+pure fn nested_bar(s: Cursor, stop: Int) -> Bool {
+    if s.now.start >= stop || s.now.kind == "eof" { false } else {
+        if s.now.text == "|" { true } else { nested_bar(step(s), stop) }
+    }
+}
+
+pure fn arm(s: Cursor) -> (Tree, Cursor) ! Fault {
+    let (pat, next) = pattern(s)?
+    let interval = next.now.text == "..=" && (s.now.text == "-" || s.now.kind == "int")
+    let (first, u) = if interval {
+        let (lo, _) = endpoint(s)?
+        let (hi, tail) = endpoint(step(next))?
+        require(lo <= hi, s, "empty interval")?
+        (node("interval", s, tail, [("lo", Number(lo)), ("hi", Number(hi))]), tail)
+    } else { (pat, next) }
+    let (patterns, from) = alternatives(u, [first], !interval && is_literal_node(s))?
+    let (guard, arrow) = filter_guard(from)?
+    let (value, t) = expression(expect(arrow, "=>")?)?
+    require(list.length(patterns) == 1 || !nested_bar(from, t.now.start), s, "extract nested literal alternatives into a function")?
+    let items = list.map(patterns, p => node("arm", s, t, [("pattern", p), ("guard", guard), ("body", value)]))
+    (Series(items), t)
+}
+
+// Lexical chunks carry text or physical tokens with original positions.
+// Only the parser decides how much of each embedded expression was consumed.
+pure fn reject_chunk(s: Cursor, report: Problem) -> Result<Tree, Fault> {
+    Err(Fault(at: s, report: report))
+}
+
+pure fn chunk_value(s: Cursor, part: Chunk) -> Tree ! Fault {
+    match part {
+        Plain(value) => Label(value),
+        Broken(report) => {
+            reject_chunk(s, report)?
+        },
+        Embedded(tokens) => match logical(tokens) {
+            [] => {
+                require(false, s, "missing interpolation tokens")?
+                Missing
+            },
+            [first, ..rest] => {
+                let inner = Cursor(now: first, rest: rest, end_pos: first.start, chunks: s.chunks)
+                let (item, t) = expression(inner)?
+                require(t.now.kind == "eof", t, "expected end of interpolation")?
+                item
+            },
+        },
+    }
+}
+
+pure fn chunks_of(s: Cursor, parts: List<Chunk>, acc: List<Tree>) -> List<Tree> ! Fault {
+    match parts {
+        [] => list.reverse(acc),
+        [part, ..tail] => {
+            let item = chunk_value(s, part)?
+            chunks_of(s, tail, [item, ..acc])?
+        },
+    }
+}
+
+pure fn string_expr(s: Cursor) -> (Tree, Cursor) ! Fault {
+    match map.get(s.chunks, s.now.start) {
+        None => {
+            require(false, s, "missing literal chunks")?
+            (Missing, s)
+        },
+        Some(parts) => {
+            let items = chunks_of(s, parts, [])?
+            (node("interpolate", s, step(s), [("parts", Series(items))]), step(s))
         },
     }
 }

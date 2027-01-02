@@ -84,7 +84,7 @@ defmodule Ternlo.TernloDeclarationsTest do
           {error, %{error | message: "changed"}}
         ] do
       assert_raise RuntimeError, ~r/declaration mismatch/, fn ->
-        Diff.compare!("control", Diff.project(left), Diff.project(right))
+        Diff.compare!("control", left, right)
       end
     end
   end
